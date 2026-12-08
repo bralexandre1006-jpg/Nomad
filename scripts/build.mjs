@@ -69,7 +69,7 @@ const SUBS = [
   ...[['SM', 'São Miguel', -25.51, 37.80], ['MA', 'Santa Maria', -25.11, 36.98], ['TE', 'Terceira', -27.21, 38.72], ['SJ', 'São Jorge', -28.04, 38.63],
     ['PI', 'Pico', -28.35, 38.47], ['FA', 'Faial', -28.71, 38.58], ['FL', 'Flores', -31.21, 39.44]]
     .map(([k, n, x, y]) => [`PT-20-${k}`, 'PT', n, { b: isle(x, y, 0.12), g: 'Açores' }]),
-  ['PT-30', 'PT', 'Madère', { b: [[-17.5, 32.3, -16, 33.3]] }],
+  ['PT-30', 'PT', 'Madère', { b: [[-17.5, 32.3, -16, 33.3]], f: 'pt-30' }],
   ...[
     ['FR-COR', 'FR', 'Corse', 9.10, 42.16], ['IT-SIC', 'IT', 'Sicile', 14.16, 37.59, null, 'it-sic'], ['IT-SAR', 'IT', 'Sardaigne', 9.04, 40.09],
     ['GR-CRE', 'GR', 'Crète', 24.86, 35.24, 'Îles grecques'], ['GR-RHO', 'GR', 'Rhodes', 27.95, 36.18, 'Îles grecques'],
