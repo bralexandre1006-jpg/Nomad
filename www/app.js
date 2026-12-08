@@ -27,6 +27,8 @@
   const isVisited = c => !!state.visited[c];
   const visitedList = () => Object.keys(state.visited).filter(c => byCode.has(c));
   const visitedCount = () => visitedList().length;
+  const subsOn = () => SUBS.filter(sb => GEO.has(sb.c));
+  const isleCount = () => subsOn().filter(sb => isVisited(sb.c)).length;
   let photoCounts = {};
 
   const ALIASES = { PS: 'israel' };
@@ -143,6 +145,8 @@
     const n = visitedCount();
     $$('[data-n]').forEach(el => { el.textContent = n; });
     $$('[data-total]').forEach(el => { el.textContent = TOTAL; });
+    $$('[data-in]').forEach(el => { el.textContent = isleCount(); });
+    $$('[data-it]').forEach(el => { el.textContent = subsOn().length; });
     $$('[data-counter-text]').forEach(el => { el.textContent = `${n} pays visité${n > 1 ? 's' : ''} sur ${TOTAL}`; });
     renderPassport();
   }
@@ -177,7 +181,7 @@
     save();
     renderCounters();
     updateVisitedUI(code);
-    if (on) toast(SUBMAP.has(code) ? `${c.name} ajouté` : `${c.name} débloqué · ${visitedCount()}/${TOTAL}`);
+    if (on) toast(SUBMAP.has(code) ? `${c.name} débloqué · ${isleCount()}/${subsOn().length} îles et régions` : `${c.name} débloqué · ${visitedCount()}/${TOTAL}`);
   }
 
   function updateVisitedUI(code) {
