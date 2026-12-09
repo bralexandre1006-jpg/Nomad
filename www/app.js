@@ -785,6 +785,7 @@
     if (home) codes.forEach(c => { if (c === state.home) return; const d = d3.geoDistance(home.center, GEO.get(c).center); if (d > fd) { fd = d; far = c; } });
     $('#st-far').textContent = far ? info(far).name : '—';
     $('#st-far-km').textContent = far ? `${Math.round(fd * 6371).toLocaleString('fr-FR')} km de ${info(state.home).name}` : 'Marque un pays loin de chez toi';
+    renderFrise();
     const per = {};
     Object.entries(state.years).forEach(([c, y]) => { if (state.visited[c] && byCode.has(c)) per[y] = (per[y] || 0) + 1; });
     const ys = Object.keys(per).map(Number).sort((a, b) => a - b);
@@ -794,6 +795,28 @@
     const max = Math.max(...range.map(y => per[y] || 0));
     $('#year-bars').innerHTML = range.map(y => `<div class="yb"><b>${per[y] || ''}</b><i style="height:${((per[y] || 0) / max) * 100}%"></i><span>'${String(y).slice(2)}</span></div>`).join('');
   }
+
+  /* ---------- Frise chronologique ---------- */
+  function renderFrise() {
+    const el = $('#frise');
+    const ev = Object.entries(state.years)
+      .filter(([c, y]) => state.visited[c] && y && (byCode.has(c) || SUBMAP.has(c)))
+      .map(([c, y]) => ({ c, y: +y }));
+    if (!ev.length) { el.innerHTML = '<p class="sec-empty">Ajoute l\'année de tes voyages sur la fiche d\'un pays pour construire ta frise.</p>'; return; }
+    const by = d3.group(ev, e => e.y);
+    const y0 = d3.min(ev, e => e.y), y1 = Math.max(d3.max(ev, e => e.y), new Date().getFullYear());
+    let side = 0;
+    el.innerHTML = '<div class="fr-track">' + d3.range(y0, y1 + 1).map(y => {
+      const list = (by.get(y) || []).sort((a, b) => info(a.c).name.localeCompare(info(b.c).name, 'fr'));
+      if (!list.length) return `<div class="fr-col empty"><i class="fr-dot"></i><b class="fr-y">${y}</b></div>`;
+      const up = side++ % 2 === 0;
+      const items = list.slice(0, 4).map(e => `<button class="fr-ev" data-open="${e.c}"><img src="${flagSrc(e.c)}" alt="" loading="lazy"><span>${esc(info(e.c).name)}</span></button>`).join('')
+        + (list.length > 4 ? `<span class="fr-more">+${list.length - 4}</span>` : '');
+      return `<div class="fr-col ${up ? 'up' : 'down'}"><div class="fr-evs${list.length > 1 ? ' multi' : ''}">${items}</div><i class="fr-dot"></i><b class="fr-y">${y}</b></div>`;
+    }).join('') + '<div class="fr-end"><span>Aujourd\'hui</span></div></div>';
+    requestAnimationFrame(() => { el.scrollLeft = el.scrollWidth; });
+  }
+  $('#frise').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
 
   /* ---------- Carte à partager ---------- */
   const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
