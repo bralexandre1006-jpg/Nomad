@@ -2599,21 +2599,6 @@
       });
     }
     stage.addEventListener('scroll', onScroll, { passive: true });
-    // aimantage doux vers le voyage le plus proche quand le doigt lâche
-    let held = false, snapT = 0;
-    const snap = () => {
-      clearTimeout(snapT);
-      snapT = setTimeout(() => {
-        if (held || act < 0) return;
-        const d = evs[act].x - SW / 2 - stage.scrollLeft;
-        if (Math.abs(d) > 2 && Math.abs(d) < GAP * 0.9) goTo(act);
-      }, 120);
-    };
-    stage.addEventListener('scrollend', snap);
-    stage.addEventListener('pointerdown', () => { held = true; clearTimeout(snapT); }, { passive: true });
-    window.addEventListener('pointerup', () => { if (held) { held = false; snap(); } }, { passive: true });
-    stage.addEventListener('touchstart', () => { held = true; clearTimeout(snapT); }, { passive: true });
-    window.addEventListener('touchend', () => { held = false; }, { passive: true });
 
     function setActive(i) {
       const prev = act;
