@@ -950,11 +950,11 @@ button, a, input { touch-action: manipulation; }
 .tlc-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .tl-stage {
-  position: absolute; top: 56px; bottom: 48px; left: var(--pw); right: 0; z-index: 2; overflow-x: auto; overflow-y: hidden;
+  position: absolute; top: 56px; bottom: 16px; left: var(--pw); right: 0; z-index: 2; overflow-x: auto; overflow-y: hidden;
   touch-action: pan-x; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 .tl-stage::-webkit-scrollbar { display: none; }
-.tl-needle { position: absolute; left: calc(var(--pw) + (100% - var(--pw)) / 2); top: 70px; bottom: 60px; z-index: 2; width: 2px; margin-left: -1px; pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, transparent), transparent); }
+.tl-needle { position: absolute; left: calc(var(--pw) + (100% - var(--pw)) / 2); top: 70px; bottom: 30px; z-index: 2; width: 2px; margin-left: -1px; pointer-events: none; background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, transparent), transparent); }
 .tl-world { position: relative; height: 100%; contain: layout paint; }
 .tl-seg { position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(255,255,255,.07); }
 .tl-seg.alt { background: rgba(255,255,255,.02); }
@@ -991,13 +991,6 @@ button, a, input { touch-action: manipulation; }
 .tl-lab small { font-size: 11px; font-weight: 500; color: rgba(255,255,255,.55); }
 .tl-stop.on .tl-lab small { color: var(--accent); font-weight: 600; }
 
-.tl-scrub { position: absolute; left: var(--pw); right: 0; bottom: 0; z-index: 3; height: 48px; padding: 0 calc(18px + var(--safe-right)) 8px 18px; }
-.tl-sc-track { position: relative; height: 100%; display: flex; align-items: stretch; gap: 2px; }
-.tl-sc-track button { min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; color: rgba(255,255,255,.55); font-size: 10px; font-weight: 600; }
-.tl-sc-track button i { display: block; width: 72%; max-width: 24px; height: calc(var(--h) * 16px + 3px); border-radius: 3px; background: rgba(255,255,255,.24); }
-.tl-sc-track button.e i { height: 2px; background: rgba(255,255,255,.1); }
-.tl-sc-track button span { height: 12px; line-height: 12px; white-space: nowrap; }
-.tl-sc-win { position: absolute; left: 0; top: 6px; bottom: -2px; border-radius: 9px; background: rgba(255,255,255,.06); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); pointer-events: none; }
 
 @media (orientation: portrait) {
   #tl { --pw: 0px; }

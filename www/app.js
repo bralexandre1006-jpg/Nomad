@@ -2488,7 +2488,7 @@
 
   /* ---------- Frise plein écran (paysage) ---------- */
   const TL = (() => {
-    const root = $('#tl'), stage = $('#tl-stage'), world = $('#tl-world'), scrub = $('#tl-scrub');
+    const root = $('#tl'), stage = $('#tl-stage'), world = $('#tl-world');
     const gcv = $('#tl-globe'), gctx = gcv.getContext('2d');
     const gproj = d3.geoOrthographic().clipAngle(90).precision(1), gpath = d3.geoPath(gproj, gctx);
     const SO = Plugins.ScreenOrientation;
@@ -2498,7 +2498,7 @@
     const dateLabel = e => (e.m != null ? `${MONTHS_FR[e.m]} ${e.y}` : String(e.y));
     let evs = [], segs = [], W = 0, OFF = 0, SW = 0, SH = 0, AY = 0;
     let act = -1, isOpen = false, ticking = false, rzT = 0;
-    let stopEls = [], arcEls = [], fillEl = null, scWin = null, bigCur = null;
+    let stopEls = [], arcEls = [], fillEl = null, bigCur = null;
     let grot = [-10, -25], gfrom = null, gto = null, gt0 = 0, graf = 0, gcode = null;
 
     async function collect() {
@@ -2563,9 +2563,6 @@
       stopEls = [...world.querySelectorAll('.tl-stop')];
       arcEls = [...world.querySelectorAll('.tl-arc')];
       fillEl = world.querySelector('.tl-axis-fill');
-      const maxN = Math.max(...segs.map(s => s.n));
-      scrub.innerHTML = `<div class="tl-sc-track">${segs.map(s => `<button data-y="${s.y}" class="${s.n ? '' : 'e'}" style="flex:${s.w} 0 0;--h:${s.n / maxN}"><i></i><span>${s.n ? `'${String(s.y).slice(2)}` : ''}</span></button>`).join('')}<b class="tl-sc-win"></b></div>`;
-      scWin = scrub.querySelector('.tl-sc-win');
       loadCovers();
     }
 
@@ -2599,7 +2596,6 @@
         for (let i = 0; i < evs.length; i++) { const d = Math.abs(evs[i].x - cx); if (d < bd) { bd = d; best = i; } }
         if (best !== act) setActive(best);
         if (fillEl) fillEl.style.transform = `scaleX(${clamp((cx - OFF + 40) / (W - 2 * OFF - TAIL + 80), 0, 1).toFixed(4)})`;
-        if (scWin) scWin.style.transform = `translateX(${(stage.scrollLeft / Math.max(1, W - SW)) * (scrub.firstChild.clientWidth - scWin.offsetWidth)}px)`;
       });
     }
     stage.addEventListener('scroll', onScroll, { passive: true });
@@ -2739,12 +2735,6 @@
       else if (e.key === 'ArrowLeft') goTo(act - 1);
       else if (e.key === 'Escape') close();
     });
-    scrub.addEventListener('click', e => {
-      const b = e.target.closest('[data-y]');
-      if (!b) return;
-      const y = +b.dataset.y, i = evs.findIndex(ev => ev.y >= y);
-      goTo(i < 0 ? evs.length - 1 : i);
-    });
     $('#tl-card').addEventListener('click', e => {
       const b = e.target.closest('.tlc-open');
       if (b) openTrip(evs.find(ev => ev.c === b.dataset.c));
@@ -2759,7 +2749,6 @@
       OFF = Math.round(SW / 2);
       layout();
       render();
-      scWin.style.width = `${Math.max(14, (SW / W) * scrub.firstChild.clientWidth)}px`;
       act = -1;
       goTo(keepIdx, false);
       onScroll();
