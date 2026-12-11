@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -57,3 +59,12 @@ jobs:
           name: Nomad-v${{ env.VERSION }}
           path: dist/*.apk
           if-no-files-found: error
+
+      - name: Release avec l'APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Nomad v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          files: dist/*.apk
+          overwrite_files: true
