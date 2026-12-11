@@ -796,27 +796,24 @@
     $('#year-bars').innerHTML = range.map(y => `<div class="yb"><b>${per[y] || ''}</b><i style="height:${((per[y] || 0) / max) * 100}%"></i><span>'${String(y).slice(2)}</span></div>`).join('');
   }
 
-  /* ---------- Frise chronologique ---------- */
+  /* ---------- Frise : aperçu dans le passeport ---------- */
+  function datedTrips() {
+    return Object.entries(state.years)
+      .filter(([c, y]) => state.visited[c] && y && GEO.has(c) && info(c))
+      .map(([c, y]) => ({ c, y: +y, name: info(c).name }));
+  }
   function renderFrise() {
     const el = $('#frise');
-    const ev = Object.entries(state.years)
-      .filter(([c, y]) => state.visited[c] && y && (byCode.has(c) || SUBMAP.has(c)))
-      .map(([c, y]) => ({ c, y: +y }));
-    if (!ev.length) { el.innerHTML = '<p class="sec-empty">Ajoute l\'année de tes voyages sur la fiche d\'un pays pour construire ta frise.</p>'; return; }
-    const by = d3.group(ev, e => e.y);
-    const y0 = d3.min(ev, e => e.y), y1 = Math.max(d3.max(ev, e => e.y), new Date().getFullYear());
-    let side = 0;
-    el.innerHTML = '<div class="fr-track">' + d3.range(y0, y1 + 1).map(y => {
-      const list = (by.get(y) || []).sort((a, b) => info(a.c).name.localeCompare(info(b.c).name, 'fr'));
-      if (!list.length) return `<div class="fr-col empty"><i class="fr-dot"></i><b class="fr-y">${y}</b></div>`;
-      const up = side++ % 2 === 0;
-      const items = list.slice(0, 4).map(e => `<button class="fr-ev" data-open="${e.c}"><img src="${flagSrc(e.c)}" alt="" loading="lazy"><span>${esc(info(e.c).name)}</span></button>`).join('')
-        + (list.length > 4 ? `<span class="fr-more">+${list.length - 4}</span>` : '');
-      return `<div class="fr-col ${up ? 'up' : 'down'}"><div class="fr-evs${list.length > 1 ? ' multi' : ''}">${items}</div><i class="fr-dot"></i><b class="fr-y">${y}</b></div>`;
-    }).join('') + '<div class="fr-end"><span>Aujourd\'hui</span></div></div>';
-    requestAnimationFrame(() => { el.scrollLeft = el.scrollWidth; });
+    const ev = datedTrips().sort((a, b) => a.y - b.y || a.name.localeCompare(b.name, 'fr'));
+    if (!ev.length) {
+      el.innerHTML = '<div class="tlt-empty"><b>Ta frise du temps</b><small>Ajoute l\'année de tes voyages sur la fiche d\'un pays pour la construire.</small></div>';
+      return;
+    }
+    const y0 = ev[0].y, y1 = ev[ev.length - 1].y;
+    el.innerHTML = `<div class="tlt-line">${ev.slice(-6).map((e, i) => `<span class="tlt-dot" style="--i:${i}"><img src="${flagSrc(e.c)}" alt=""><small>${e.y}</small></span>`).join('')}<i class="tlt-arrow"></i></div>`
+      + `<div class="tlt-foot"><div><b>Voyage dans le temps</b><small>${ev.length} voyage${ev.length > 1 ? 's' : ''} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}</small></div>`
+      + '<span class="tlt-cta"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg></span></div>';
   }
-  $('#frise').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
 
   /* ---------- Carte à partager ---------- */
   const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
@@ -2489,9 +2486,429 @@
     setTimeout(() => driveBackup(true), 8000);
   }
 
+  /* ---------- Frise plein écran (paysage) ---------- */
+  const TL = (() => {
+    const root = $('#tl'), stage = $('#tl-stage'), world = $('#tl-world'), scrub = $('#tl-scrub');
+    const stars1 = root.querySelector('.tl-stars.s1'), stars2 = root.querySelector('.tl-stars.s2');
+    const gcv = $('#tl-globe'), gctx = gcv.getContext('2d');
+    const gproj = d3.geoOrthographic().clipAngle(90).precision(0.7), gpath = d3.geoPath(gproj, gctx);
+    const SO = Plugins.ScreenOrientation;
+    const GAP = 124, PAD = 62, TAIL = 150;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const dateLabel = e => (e.m != null ? `${MONTHS_FR[e.m]} ${e.y}` : String(e.y));
+    let evs = [], segs = [], W = 0, SW = 0, SH = 0, AY = 0;
+    let x = 0, target = null, drag = null, raf = 0, last = 0, act = -1, isOpen = false;
+    let play = false, playIdx = 0, playT = 0, wheelT = 0, rzT = 0;
+    let stopEls = [], arcEls = [], fillEl = null, plane = null, planeAnim = null, scWin = null;
+    let grot = [-10, -25], gfrom = null, gto = null, gt0 = 0, gcode = null, bigCur = null;
+    let bgFront = $('#tl-bg-a'), bgBack = $('#tl-bg-b'), bgSrc = '';
+
+    async function collect() {
+      const list = datedTrips();
+      await Promise.all(list.map(async e => {
+        let ph = [];
+        try { ph = await PhotoDB.byCountry(e.c); } catch {}
+        const yr = ph.filter(p => new Date(p.date).getFullYear() === e.y).sort((a, b) => a.date - b.date);
+        const pics = p => p.type !== 'video';
+        e.n = ph.length;
+        e.m = yr.length ? new Date(yr[0].date).getMonth() : null;
+        e.cover = ph.find(p => p.fav && pics(p)) || yr.find(pics) || ph.find(pics) || ph[0] || null;
+        e.cities = (state.cities[e.c] || []).length;
+      }));
+      return list.sort((a, b) => a.y - b.y || (a.m ?? 6) - (b.m ?? 6) || a.name.localeCompare(b.name, 'fr'));
+    }
+
+    function layout() {
+      const by = d3.group(evs, e => e.y);
+      let cx = 0;
+      segs = [];
+      d3.range(evs[0].y, Math.max(evs[evs.length - 1].y, new Date().getFullYear()) + 1).forEach(y => {
+        const list = by.get(y) || [];
+        const w = list.length ? Math.max(230, (list.length - 1) * GAP + PAD * 2 + 50) : 84;
+        list.forEach((e, i) => {
+          const f = e.m != null ? (e.m + 0.5) / 12 : (i + 1) / (list.length + 1);
+          e.x = cx + PAD + f * (w - 2 * PAD);
+        });
+        for (let i = 1; i < list.length; i++) list[i].x = Math.max(list[i].x, list[i - 1].x + GAP);
+        let lim = cx + w - PAD;
+        for (let i = list.length - 1; i >= 0; i--) { list[i].x = Math.min(list[i].x, lim); lim = list[i].x - GAP; }
+        segs.push({ y, x0: cx, w, n: list.length });
+        cx += w;
+      });
+      W = cx + TAIL;
+      evs.forEach((e, i) => { e.i = i; });
+    }
+
+    function render() {
+      AY = Math.round(SH * 0.52);
+      world.style.width = `${W}px`;
+      let h = '';
+      segs.forEach((s, k) => {
+        h += `<div class="tl-seg${k % 2 ? ' alt' : ''}${s.n ? '' : ' empty'}" style="left:${s.x0}px;width:${s.w}px"><b class="tl-yl">${s.y}</b></div>`;
+        if (s.n) for (let m = 1; m < 12; m++) h += `<i class="tl-mt" style="left:${(s.x0 + PAD + (m / 12) * (s.w - 2 * PAD)).toFixed(1)}px;top:${AY}px"></i>`;
+        h += `<i class="tl-yt" style="left:${s.x0}px;top:${AY}px"></i>`;
+      });
+      const axisEnd = W - TAIL + 40;
+      h += `<div class="tl-axis" style="top:${AY}px;width:${axisEnd}px"><i class="tl-axis-fill"></i></div>`
+        + `<i class="tl-arrowhead" style="left:${axisEnd}px;top:${AY}px"></i><span class="tl-today" style="left:${axisEnd - 20}px;top:${AY + 16}px">Aujourd'hui</span>`;
+      let paths = '';
+      for (let i = 0; i < evs.length - 1; i++) {
+        const a = evs[i].x, b = evs[i + 1].x, top = AY - 38, hg = Math.min(AY - 76, 34 + (b - a) * 0.26);
+        paths += `<path class="tl-arc" d="M${a.toFixed(1)} ${top}Q${((a + b) / 2).toFixed(1)} ${(top - hg).toFixed(1)} ${b.toFixed(1)} ${top}"/>`;
+      }
+      h += `<svg class="tl-arcs" width="${W}" height="${AY}" viewBox="0 0 ${W} ${AY}">${paths}`
+        + '<g class="tl-plane" opacity="0"><path d="M0-9 1.6-3 9 1.5V3.6L1.6 1.6 1 6.5l2.6 1.9V10L0 9-3.6 10V8.4L-1 6.5-1.6 1.6-9 3.6V1.5L-1.6-3Z"/></g></svg>';
+      h += evs.map((e, i) => `<div class="tl-stop" data-i="${i}" style="left:${e.x.toFixed(1)}px;top:${AY}px;--d:${Math.min(i, 12) * 70}ms"><div class="tl-in">`
+        + `<span class="tl-bub"><img class="tl-fl" src="${flagSrc(e.c)}" alt=""><img class="tl-cv" alt=""></span><img class="tl-badge" src="${flagSrc(e.c)}" alt="">`
+        + `<span class="tl-lab"><b>${esc(e.name)}</b><small>${cap(dateLabel(e))}</small></span></div></div>`).join('');
+      world.innerHTML = h;
+      stopEls = [...world.querySelectorAll('.tl-in')];
+      arcEls = [...world.querySelectorAll('.tl-arc')];
+      fillEl = world.querySelector('.tl-axis-fill');
+      plane = world.querySelector('.tl-plane');
+      planeAnim = null;
+      const maxN = Math.max(...segs.map(s => s.n));
+      scrub.innerHTML = `<div class="tl-sc-track">${segs.map(s => `<button data-y="${s.y}" class="${s.n ? '' : 'e'}" style="flex:${s.w} 0 0;--h:${s.n / maxN}"><i></i><span>${s.n ? `'${String(s.y).slice(2)}` : ''}</span></button>`).join('')}<b class="tl-sc-win"></b></div>`;
+      scWin = scrub.querySelector('.tl-sc-win');
+      loadCovers();
+    }
+
+    async function loadCovers() {
+      for (const e of evs) {
+        if (!isOpen) return;
+        if (e.src) { applyCover(e); continue; }
+        if (!e.cover) continue;
+        let s = null;
+        try { s = await thumbSrc(e.cover); } catch {}
+        if (s) { e.src = s; applyCover(e); } else queueThumb(e.cover, d => { e.src = d; if (isOpen) applyCover(e); });
+      }
+    }
+    function applyCover(e) {
+      const el = stopEls[e.i];
+      if (!el || !e.src) return;
+      const img = el.querySelector('.tl-cv');
+      img.onload = () => el.classList.add('has');
+      img.src = e.src;
+      if (e.i === act) setBg(e);
+    }
+
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      if (!evs.length) return;
+      const dt = Math.min(3, (now - (last || now)) / 16.67);
+      last = now;
+      const lo = evs[0].x, hi = evs[evs.length - 1].x;
+      if (!drag) {
+        if (target == null && (x < lo - 0.5 || x > hi + 0.5)) target = clamp(x, lo, hi);
+        if (target != null) {
+          const d = target - x;
+          x += d * (1 - Math.pow(1 - (play ? 0.055 : 0.13), dt));
+          if (Math.abs(d) < 0.4) { x = target; target = null; }
+        }
+      }
+      world.style.transform = `translate3d(${(SW / 2 - x).toFixed(1)}px,0,0)`;
+      if (fillEl) fillEl.style.width = `${Math.max(0, x)}px`;
+      stars1.style.backgroundPosition = `${(-x * 0.03).toFixed(1)}px 0`;
+      stars2.style.backgroundPosition = `${(-x * 0.09).toFixed(1)}px 0`;
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < evs.length; i++) {
+        const ad = Math.abs(evs[i].x - x), el = stopEls[i];
+        if (ad < bd) { bd = ad; best = i; }
+        if (ad > SW) { if (el._v) { el.style.opacity = 0; el._v = 0; } continue; }
+        const k = clamp(1 - ad / (SW * 0.62), 0, 1);
+        el.style.transform = `scale(${(0.7 + 0.42 * k * k).toFixed(3)})`;
+        el.style.opacity = (0.28 + 0.72 * k).toFixed(2);
+        el._v = 1;
+      }
+      if (best !== act) setActive(best);
+      if (scWin) {
+        scWin.style.left = `${clamp((x - SW / 2) / W, 0, 1) * 100}%`;
+        scWin.style.width = `${Math.min(1, SW / W) * 100}%`;
+      }
+      if (planeAnim) stepPlane(now);
+      drawGlobe(now);
+    }
+
+    function setActive(i) {
+      const prev = act;
+      act = i;
+      stopEls.forEach((el, k) => el.parentNode.classList.toggle('on', k === i));
+      arcEls.forEach((p, k) => { p.classList.toggle('done', k < i - 1); p.classList.toggle('cur', k === i - 1); });
+      const e = evs[i], dir = prev < 0 ? 0 : i > prev ? 1 : -1;
+      updateCard(e, dir);
+      gfly(e.c);
+      setBigYear(e.y, dir || 1);
+      setBg(e);
+      if (prev >= 0 && i === prev + 1) startPlane(prev);
+      if (prev >= 0 && !play) { try { navigator.vibrate && navigator.vibrate(7); } catch {} }
+    }
+
+    function updateCard(e, dir) {
+      const card = $('#tl-card');
+      card.querySelectorAll('.tlc:not(.out)').forEach(old => {
+        old.style.setProperty('--dx', `${-dir * 28}px`);
+        old.classList.add('out');
+        setTimeout(() => old.remove(), 360);
+      });
+      const el = document.createElement('div');
+      el.className = 'tlc';
+      el.style.setProperty('--dx', `${dir * 28}px`);
+      const nth = e.i + 1;
+      el.innerHTML = `<img class="tlc-flag" src="${flagSrc(e.c)}" alt=""><h2>${esc(e.name)}</h2><p class="tlc-date">${cap(dateLabel(e))}</p>`
+        + `<div class="tlc-stats"><span><b>${nth}</b>${nth === 1 ? 'er' : 'e'} voyage</span>`
+        + (e.n ? `<span><b>${e.n}</b> souvenir${e.n > 1 ? 's' : ''}</span>` : '')
+        + (e.cities ? `<span><b>${e.cities}</b> ville${e.cities > 1 ? 's' : ''}</span>` : '') + '</div>'
+        + `<button class="tlc-open" data-c="${e.c}">${e.n ? 'Voir l\'album' : 'Ouvrir la fiche'}<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`;
+      card.appendChild(el);
+    }
+
+    function setBigYear(y, dir) {
+      if (bigCur === y) return;
+      bigCur = y;
+      const box = $('#tl-bigyear');
+      box.querySelectorAll('span:not(.out)').forEach(s => {
+        s.style.setProperty('--dy', `${-dir * 45}%`);
+        s.classList.add('out');
+        setTimeout(() => s.remove(), 650);
+      });
+      const s = document.createElement('span');
+      s.textContent = y;
+      s.style.setProperty('--dy', `${dir * 45}%`);
+      box.appendChild(s);
+    }
+
+    function setBg(e) {
+      const src = e.src || flagSrc(e.c);
+      if (src === bgSrc) return;
+      bgSrc = src;
+      const img = bgBack;
+      img.onload = () => {
+        if (bgSrc !== src) return;
+        img.classList.add('on');
+        bgFront.classList.remove('on');
+        bgBack = bgFront;
+        bgFront = img;
+      };
+      img.src = src;
+    }
+
+    function gfly(c) {
+      const g = GEO.get(c);
+      if (!g) return;
+      gfrom = grot.slice();
+      let lon = -g.center[0];
+      while (lon - gfrom[0] > 180) lon -= 360;
+      while (lon - gfrom[0] < -180) lon += 360;
+      gto = [lon, clamp(-g.center[1], -60, 60)];
+      gt0 = performance.now();
+      gcode = c;
+    }
+    const featsOf = c => LO.byC.get(c) || (GEO.get(c) || {}).feats || [];
+    function drawGlobe(now) {
+      const cw = gcv.clientWidth;
+      if (!cw) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1), S = Math.round(cw * dpr);
+      if (gcv.width !== S) { gcv.width = S; gcv.height = S; }
+      if (gt0) {
+        const k = clamp((now - gt0) / 1150, 0, 1), q = d3.easeCubicInOut(k);
+        grot = [gfrom[0] + (gto[0] - gfrom[0]) * q, gfrom[1] + (gto[1] - gfrom[1]) * q];
+        if (k === 1) gt0 = 0;
+      }
+      const c = gctx, R = S / 2 - 6 * dpr;
+      gproj.translate([S / 2, S / 2]).scale(R).rotate(grot);
+      c.clearRect(0, 0, S, S);
+      const halo = c.createRadialGradient(S / 2, S / 2, R * 0.92, S / 2, S / 2, R + 6 * dpr);
+      halo.addColorStop(0, 'rgba(255,255,255,0)');
+      halo.addColorStop(0.6, 'rgba(255,255,255,.07)');
+      halo.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = halo; c.fillRect(0, 0, S, S);
+      c.beginPath(); gpath({ type: 'Sphere' });
+      const sea = c.createRadialGradient(S * 0.38, S * 0.32, R * 0.1, S / 2, S / 2, R);
+      sea.addColorStop(0, '#202020'); sea.addColorStop(1, '#090909');
+      c.fillStyle = sea; c.fill();
+      c.beginPath(); gpath(LO.land); c.fillStyle = '#3b3b3b'; c.fill();
+      c.beginPath(); evs.forEach(e => featsOf(e.c).forEach(f => gpath(f)));
+      c.globalAlpha = 0.45; c.fillStyle = colors.accent; c.fill(); c.globalAlpha = 1;
+      if (gcode) {
+        c.beginPath(); featsOf(gcode).forEach(f => gpath(f)); c.fillStyle = colors.accent; c.fill();
+        const ctr = GEO.get(gcode).center;
+        if (d3.geoDistance(ctr, [-grot[0], -grot[1]]) < 1.45) {
+          const p = gproj(ctr), ph = (now % 1700) / 1700;
+          c.beginPath(); c.arc(p[0], p[1], (5 + ph * 20) * dpr, 0, 7);
+          c.globalAlpha = 1 - ph; c.strokeStyle = colors.accent; c.lineWidth = 2 * dpr; c.stroke(); c.globalAlpha = 1;
+          c.beginPath(); c.arc(p[0], p[1], 3.5 * dpr, 0, 7); c.fillStyle = '#fff'; c.fill();
+        }
+      }
+      const shade = c.createRadialGradient(S * 0.35, S * 0.3, R * 0.2, S / 2, S / 2, R);
+      shade.addColorStop(0, 'rgba(255,255,255,.06)'); shade.addColorStop(1, 'rgba(0,0,0,.35)');
+      c.beginPath(); gpath({ type: 'Sphere' }); c.fillStyle = shade; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = dpr; c.stroke();
+    }
+
+    function startPlane(i) {
+      const p = arcEls[i];
+      if (p && plane) planeAnim = { p, len: p.getTotalLength(), t0: performance.now() };
+    }
+    function stepPlane(now) {
+      const { p, len, t0 } = planeAnim, k = clamp((now - t0) / 950, 0, 1), q = d3.easeCubicInOut(k) * len;
+      const a = p.getPointAtLength(q), b = p.getPointAtLength(Math.min(len, q + 2)), a0 = p.getPointAtLength(Math.max(0, q - 2));
+      const ang = Math.atan2(b.y - a0.y, b.x - a0.x) * 180 / Math.PI + 90;
+      plane.setAttribute('transform', `translate(${a.x.toFixed(1)} ${a.y.toFixed(1)}) rotate(${ang.toFixed(1)}) scale(1.25)`);
+      plane.setAttribute('opacity', (k < 0.12 ? k / 0.12 : k > 0.85 ? (1 - k) / 0.15 : 1).toFixed(2));
+      if (k === 1) { planeAnim = null; plane.setAttribute('opacity', 0); }
+    }
+
+    const nearest = px => { let b = 0, bd = Infinity; evs.forEach((e, i) => { const d = Math.abs(e.x - px); if (d < bd) { bd = d; b = i; } }); return b; };
+    const goTo = i => { target = evs[clamp(i, 0, evs.length - 1)].x; };
+    const rubber = d => 110 * (1 - Math.exp(-d / 180));
+
+    stage.addEventListener('pointerdown', e => {
+      if (!evs.length) return;
+      stopPlay();
+      target = null;
+      drag = { x0: e.clientX, xs: x, moved: false, h: [[e.timeStamp, e.clientX]] };
+      try { stage.setPointerCapture(e.pointerId); } catch {}
+      root.classList.add('dragging');
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x0;
+      if (Math.abs(dx) > 6) drag.moved = true;
+      const lo = evs[0].x, hi = evs[evs.length - 1].x;
+      let nx = drag.xs - dx;
+      if (nx < lo) nx = lo - rubber(lo - nx); else if (nx > hi) nx = hi + rubber(nx - hi);
+      x = nx;
+      drag.h.push([e.timeStamp, e.clientX]);
+      while (drag.h.length > 2 && e.timeStamp - drag.h[0][0] > 90) drag.h.shift();
+    });
+    const endDrag = e => {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      root.classList.remove('dragging');
+      if (!d.moved) {
+        const st = document.elementFromPoint(e.clientX, e.clientY);
+        const stop = st && st.closest('.tl-stop');
+        if (stop) { const i = +stop.dataset.i; if (i === act) openTrip(evs[i]); else goTo(i); } else goTo(nearest(x));
+        return;
+      }
+      const a = d.h[0], b = d.h[d.h.length - 1];
+      const v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0;
+      goTo(nearest(x - v * 280));
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+    stage.addEventListener('wheel', e => {
+      if (!evs.length) return;
+      e.preventDefault();
+      stopPlay();
+      target = null;
+      x = clamp(x + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY), evs[0].x - 60, evs[evs.length - 1].x + 60);
+      clearTimeout(wheelT);
+      wheelT = setTimeout(() => goTo(nearest(x)), 160);
+    }, { passive: false });
+    document.addEventListener('keydown', e => {
+      if (!isOpen) return;
+      if (e.key === 'ArrowRight') { stopPlay(); goTo(act + 1); }
+      else if (e.key === 'ArrowLeft') { stopPlay(); goTo(act - 1); }
+      else if (e.key === 'Escape') close();
+    });
+    scrub.addEventListener('click', e => {
+      const b = e.target.closest('[data-y]');
+      if (!b) return;
+      stopPlay();
+      const y = +b.dataset.y, i = evs.findIndex(ev => ev.y >= y);
+      goTo(i < 0 ? evs.length - 1 : i);
+    });
+    $('#tl-card').addEventListener('click', e => {
+      const b = e.target.closest('.tlc-open');
+      if (b) openTrip(evs.find(ev => ev.c === b.dataset.c));
+    });
+
+    function stepPlay() {
+      clearTimeout(playT);
+      if (!play) return;
+      if (playIdx >= evs.length) { stopPlay(); return; }
+      goTo(playIdx);
+      playIdx++;
+      playT = setTimeout(stepPlay, playIdx === 1 ? 1600 : 2900);
+    }
+    function startPlay() {
+      play = true;
+      root.classList.add('playing');
+      playIdx = act >= evs.length - 1 ? 0 : act + 1;
+      if (playIdx === 0) { target = null; x = evs[0].x - SW * 0.3; act = -1; }
+      stepPlay();
+    }
+    function stopPlay() {
+      play = false;
+      clearTimeout(playT);
+      root.classList.remove('playing');
+    }
+    $('#tl-play').onclick = () => (play ? stopPlay() : startPlay());
+    $('#tl-close').onclick = () => close();
+
+    function build(intro) {
+      SW = stage.clientWidth;
+      SH = stage.clientHeight;
+      const keep = Math.max(0, act);
+      layout();
+      render();
+      act = -1;
+      if (intro) { x = evs[0].x - SW * 0.4; target = evs[0].x; } else { x = evs[Math.min(keep, evs.length - 1)].x; target = null; }
+      root.classList.add('ready');
+      if (!raf) { last = 0; raf = requestAnimationFrame(tick); }
+    }
+    window.addEventListener('resize', () => {
+      if (!isOpen || !root.classList.contains('ready')) return;
+      clearTimeout(rzT);
+      rzT = setTimeout(() => build(false), 140);
+    });
+
+    async function open() {
+      const list = await collect();
+      if (!list.length) { toast('Ajoute l\'année de tes voyages sur la fiche d\'un pays pour créer ta frise'); return; }
+      evs = list;
+      isOpen = true;
+      act = -1; bigCur = null; bgSrc = ''; gcode = null;
+      $('#tl-bigyear').innerHTML = '';
+      $('#tl-card').innerHTML = '';
+      bgFront.classList.remove('on'); bgBack.classList.remove('on');
+      const y0 = evs[0].y, y1 = evs[evs.length - 1].y;
+      $('#tl-sub').textContent = `${evs.length} voyage${evs.length > 1 ? 's' : ''} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}`;
+      root.classList.remove('ready');
+      root.classList.add('show');
+      try { if (SO) await SO.lock({ orientation: 'landscape' }); } catch {}
+      try { Plugins.StatusBar && Plugins.StatusBar.hide(); } catch {}
+      await new Promise(r => setTimeout(r, SO ? 420 : 40));
+      if (isOpen) build(true);
+    }
+    async function close() {
+      if (!isOpen) return;
+      isOpen = false;
+      stopPlay();
+      root.classList.remove('show', 'ready', 'dragging');
+      cancelAnimationFrame(raf);
+      raf = 0;
+      try { if (SO) await SO.unlock(); } catch {}
+      try { Plugins.StatusBar && Plugins.StatusBar.show(); } catch {}
+      setTimeout(() => { if (!isOpen) world.innerHTML = ''; }, 300);
+      globe.dirty = true;
+    }
+    async function openTrip(e) {
+      if (!e) return;
+      await close();
+      setTimeout(() => openSheet(e.c), SO ? 450 : 50);
+    }
+    $('#frise').addEventListener('click', () => open());
+    return { open, close, isOpen: () => isOpen };
+  })();
+
   /* ---------- Bouton retour Android ---------- */
   try {
     Plugins.App && Plugins.App.addListener('backButton', () => {
+      if (TL.isOpen()) return TL.close();
       if ($('#confirm').classList.contains('show')) return closeConfirm(false);
       if (cpOpen()) return closeColor();
       if ($('#onboard').classList.contains('show')) { if (!onboardFirst) closeOnboard(); return; }

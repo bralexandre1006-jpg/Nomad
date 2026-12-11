@@ -71,7 +71,7 @@
         </div>
 
         <h3 class="section">Ma frise</h3>
-        <div class="card frise-card"><div class="frise" id="frise"></div></div>
+        <button class="card frise-card" id="frise" aria-label="Ouvrir ma frise en plein écran"></button>
 
         <h3 class="section">Par continent</h3>
         <div class="card" id="by-continent"></div>
@@ -323,6 +323,20 @@
       <input id="onboard-search" type="search" placeholder="Rechercher un pays" autocomplete="off">
     </div>
     <ul id="onboard-list"></ul>
+  </section>
+
+  <section id="tl" role="dialog" aria-modal="true" aria-label="Ma frise">
+    <div class="tl-stars s1"></div><div class="tl-stars s2"></div>
+    <div class="tl-bg"><img id="tl-bg-a" alt=""><img id="tl-bg-b" alt=""></div>
+    <div class="tl-bigyear" id="tl-bigyear"></div>
+    <header class="tl-top">
+      <button class="tl-btn" id="tl-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="tl-title"><b>Ma frise</b><small id="tl-sub"></small></div>
+      <button class="tl-btn tl-play" id="tl-play" aria-label="Lecture automatique"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span>Voyage</span></button>
+    </header>
+    <aside class="tl-panel"><canvas id="tl-globe"></canvas><div class="tl-card" id="tl-card"></div></aside>
+    <div class="tl-stage" id="tl-stage"><div class="tl-needle"></div><div class="tl-world" id="tl-world"></div></div>
+    <div class="tl-scrub" id="tl-scrub"></div>
   </section>
 
   <div id="cpick">
