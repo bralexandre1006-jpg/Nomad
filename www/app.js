@@ -2486,33 +2486,33 @@
     setTimeout(() => driveBackup(true), 8000);
   }
 
-  /* ---------- Frise plein écran (paysage) ---------- */
+  /* ---------- Ligne du temps plein écran (paysage) ---------- */
   const TL = (() => {
     const root = $('#tl'), stage = $('#tl-stage'), world = $('#tl-world');
-    const gcv = $('#tl-globe'), gctx = gcv.getContext('2d');
-    const gproj = d3.geoOrthographic().clipAngle(90).precision(1), gpath = d3.geoPath(gproj, gctx);
+    const rt = $('#tl-retro'), rtPile = $('#rt-pile'), rtCap = $('#rt-cap'), rtEnd = $('#rt-end'), rtFill = $('#rt-bar i');
     const SO = Plugins.ScreenOrientation;
-    const GAP = 124, PAD = 62, TAIL = 150;
+    const GAP = 160, PAD = 84, TAIL = 170;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
     const dateLabel = e => (e.m != null ? `${MONTHS_FR[e.m]} ${e.y}` : String(e.y));
+    const pics = p => p.type !== 'video';
     let evs = [], segs = [], W = 0, OFF = 0, SW = 0, SH = 0, AY = 0;
     let act = -1, isOpen = false, ticking = false, rzT = 0;
     let stopEls = [], arcEls = [], fillEl = null, bigCur = null;
-    let grot = [-10, -25], gfrom = null, gto = null, gt0 = 0, graf = 0, gcode = null;
 
     async function collect() {
       const list = datedTrips();
       await Promise.all(list.map(async e => {
         let ph = [];
         try { ph = await PhotoDB.byCountry(e.c); } catch {}
-        const pics = p => p.type !== 'video';
         const yr = ph.filter(p => new Date(p.date).getFullYear() === e.y).sort((a, b) => a.date - b.date);
+        e.ph = ph;
+        e.yr = yr;
         e.n = ph.length;
         e.m = yr.length ? new Date(yr[0].date).getMonth() : null;
         e.cover = ph.find(p => p.fav && pics(p)) || yr.find(pics) || ph.find(pics) || ph[0] || null;
-        e.thumbs = (yr.length ? yr : ph).filter(pics).slice(0, 4);
-        e.cities = (state.cities[e.c] || []).map(x => x.n).filter(Boolean);
+        e.fan = (yr.length ? yr : ph).filter(p => pics(p) && p !== e.cover).slice(0, 2);
       }));
       return list.sort((a, b) => a.y - b.y || (a.m ?? 6) - (b.m ?? 6) || a.name.localeCompare(b.name, 'fr'));
     }
@@ -2523,7 +2523,7 @@
       segs = [];
       d3.range(evs[0].y, Math.max(evs[evs.length - 1].y, new Date().getFullYear()) + 1).forEach(y => {
         const list = by.get(y) || [];
-        const w = list.length ? Math.max(230, (list.length - 1) * GAP + PAD * 2 + 50) : 84;
+        const w = list.length ? Math.max(300, (list.length - 1) * GAP + PAD * 2 + 40) : 90;
         list.forEach((e, i) => {
           const f = e.m != null ? (e.m + 0.5) / 12 : (i + 1) / (list.length + 1);
           e.x = cx + PAD + f * (w - 2 * PAD);
@@ -2539,7 +2539,7 @@
     }
 
     function render() {
-      AY = Math.round(SH * 0.5);
+      AY = Math.round(SH * 0.47);
       world.style.width = `${W}px`;
       let h = '';
       segs.forEach((s, k) => {
@@ -2549,16 +2549,17 @@
       });
       const axisEnd = W - OFF - TAIL + 40;
       h += `<div class="tl-axis" style="top:${AY}px;left:${OFF - 40}px;width:${axisEnd - OFF + 40}px"><i class="tl-axis-fill"></i></div>`
-        + `<i class="tl-arrowhead" style="left:${axisEnd}px;top:${AY}px"></i><span class="tl-today" style="left:${axisEnd - 20}px;top:${AY + 16}px">Aujourd'hui</span>`;
+        + `<i class="tl-arrowhead" style="left:${axisEnd}px;top:${AY}px"></i><span class="tl-today" style="left:${axisEnd - 24}px;top:${AY + 18}px">Aujourd'hui</span>`;
       let paths = '';
       for (let i = 0; i < evs.length - 1; i++) {
-        const a = evs[i].x, b = evs[i + 1].x, top = AY - 38, hg = Math.min(AY - 76, 30 + (b - a) * 0.24);
+        const a = evs[i].x, b = evs[i + 1].x, top = AY - 60, hg = Math.max(14, Math.min(AY - 100, 26 + (b - a) * 0.2));
         paths += `<path class="tl-arc" d="M${a.toFixed(1)} ${top}Q${((a + b) / 2).toFixed(1)} ${(top - hg).toFixed(1)} ${b.toFixed(1)} ${top}"/>`;
       }
       h += `<svg class="tl-arcs" width="${W}" height="${AY}" viewBox="0 0 ${W} ${AY}">${paths}</svg>`;
-      h += evs.map((e, i) => `<div class="tl-stop" data-i="${i}" style="left:${e.x.toFixed(1)}px;top:${AY}px;--d:${Math.min(i, 10) * 50}ms"><div class="tl-in">`
+      h += evs.map((e, i) => `<div class="tl-stop" data-i="${i}" style="left:${e.x.toFixed(1)}px;top:${AY}px;--d:${Math.min(i, 10) * 60}ms"><div class="tl-in">`
+        + e.fan.map((_, k) => `<i class="tl-fan f${k}"></i>`).join('')
         + `<span class="tl-bub"><img class="tl-fl" src="${flagSrc(e.c)}" alt=""><img class="tl-cv" alt=""></span><img class="tl-badge" src="${flagSrc(e.c)}" alt="">`
-        + `<span class="tl-lab"><b>${esc(e.name)}</b><small>${cap(dateLabel(e))}</small></span></div></div>`).join('');
+        + `<span class="tl-lab"><b>${esc(e.name)}</b><small>${cap(dateLabel(e))}</small>${e.n ? `<em>${plural(e.n, 'souvenir')}</em>` : ''}</span></div></div>`).join('');
       world.innerHTML = h;
       stopEls = [...world.querySelectorAll('.tl-stop')];
       arcEls = [...world.querySelectorAll('.tl-arc')];
@@ -2566,6 +2567,11 @@
       loadCovers();
     }
 
+    const thumbInto = async (p, put) => {
+      let s = null;
+      try { s = await thumbSrc(p); } catch {}
+      if (s) put(s); else queueThumb(p, put);
+    };
     async function loadCovers() {
       for (const e of evs) {
         if (!isOpen) return;
@@ -2583,8 +2589,14 @@
       img.onload = () => el.classList.add('has');
       img.src = e.src;
     }
+    function loadFan(e) {
+      const el = stopEls[e.i];
+      if (!el || el.dataset.fan) return;
+      el.dataset.fan = 1;
+      const slots = el.querySelectorAll('.tl-fan');
+      e.fan.forEach((p, k) => thumbInto(p, s => { if (slots[k]) slots[k].style.backgroundImage = `url("${s}")`; }));
+    }
 
-    // tout se fait au défilement natif : léger et fluide
     function onScroll() {
       if (ticking) return;
       ticking = true;
@@ -2605,40 +2617,10 @@
       act = i;
       if (stopEls[prev]) stopEls[prev].classList.remove('on');
       stopEls[i].classList.add('on');
+      loadFan(evs[i]);
       arcEls.forEach((p, k) => p.classList.toggle('done', k < i));
-      const e = evs[i];
-      updateCard(e, prev < 0 ? 0 : i > prev ? 1 : -1);
-      gfly(e.c);
-      setBigYear(e.y, prev < 0 || i > prev ? 1 : -1);
-      if (prev >= 0) { try { navigator.vibrate && navigator.vibrate(6); } catch {} }
-    }
-
-    function updateCard(e, dir) {
-      const card = $('#tl-card');
-      card.querySelectorAll('.tlc:not(.out)').forEach(old => {
-        old.style.setProperty('--dx', `${-dir * 24}px`);
-        old.classList.add('out');
-        setTimeout(() => old.remove(), 260);
-      });
-      const el = document.createElement('div');
-      el.className = 'tlc';
-      el.style.setProperty('--dx', `${dir * 24}px`);
-      const nth = e.i + 1;
-      const stats = [`<span><b>${nth}</b>${nth === 1 ? 'er' : 'e'} voyage</span>`];
-      if (e.n) stats.push(`<span><b>${e.n}</b> souvenir${e.n > 1 ? 's' : ''}</span>`);
-      if (e.cities.length) stats.push(`<span><b>${e.cities.length}</b> ville${e.cities.length > 1 ? 's' : ''}</span>`);
-      el.innerHTML = `<h2>${esc(e.name)}</h2><p class="tlc-date">${cap(dateLabel(e))}</p><div class="tlc-stats">${stats.join('')}</div>`
-        + (e.thumbs.length ? `<div class="tlc-pics">${e.thumbs.map(() => '<i></i>').join('')}</div>`
-          : e.cities.length ? `<div class="tlc-cities">${e.cities.slice(0, 4).map(n => `<span>${esc(n)}</span>`).join('')}</div>` : '')
-        + `<button class="tlc-open" data-c="${e.c}">${e.n ? 'Voir l\'album' : 'Ouvrir la fiche'}<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`;
-      card.appendChild(el);
-      const slots = el.querySelectorAll('.tlc-pics i');
-      e.thumbs.forEach(async (p, k) => {
-        let s = null;
-        try { s = await thumbSrc(p); } catch {}
-        const put = src => { if (slots[k] && src) slots[k].style.backgroundImage = `url("${src}")`; };
-        if (s) put(s); else queueThumb(p, put);
-      });
+      setBigYear(evs[i].y, prev < 0 || i > prev ? 1 : -1);
+      if (prev >= 0 && !playing) { try { navigator.vibrate && navigator.vibrate(6); } catch {} }
     }
 
     function setBigYear(y, dir) {
@@ -2656,77 +2638,162 @@
       box.appendChild(s);
     }
 
-    // globe : redessiné seulement pendant qu'il tourne
-    function gfly(c) {
-      const g = GEO.get(c);
-      if (!g) return;
-      gfrom = grot.slice();
-      let lon = -g.center[0];
-      while (lon - gfrom[0] > 180) lon -= 360;
-      while (lon - gfrom[0] < -180) lon += 360;
-      gto = [lon, clamp(-g.center[1], -60, 60)];
-      gt0 = performance.now();
-      gcode = c;
-      if (!graf) graf = requestAnimationFrame(gstep);
-    }
-    function gstep(now) {
-      const k = clamp((now - gt0) / 700, 0, 1), q = d3.easeCubicOut(k);
-      grot = [gfrom[0] + (gto[0] - gfrom[0]) * q, gfrom[1] + (gto[1] - gfrom[1]) * q];
-      drawGlobe();
-      graf = k < 1 && isOpen ? requestAnimationFrame(gstep) : 0;
-    }
-    const featsOf = c => LO.byC.get(c) || (GEO.get(c) || {}).feats || [];
-    function drawGlobe() {
-      const cw = gcv.clientWidth;
-      if (!cw) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1), S = Math.round(cw * dpr);
-      if (gcv.width !== S) { gcv.width = S; gcv.height = S; }
-      const c = gctx, R = S / 2 - 2 * dpr;
-      gproj.translate([S / 2, S / 2]).scale(R).rotate(grot);
-      c.clearRect(0, 0, S, S);
-      c.beginPath(); gpath({ type: 'Sphere' }); c.fillStyle = '#121212'; c.fill();
-      c.beginPath(); gpath(LO.land); c.fillStyle = '#3a3a3a'; c.fill();
-      c.beginPath(); evs.forEach(e => { if (e.c !== gcode) featsOf(e.c).forEach(f => gpath(f)); });
-      c.globalAlpha = 0.45; c.fillStyle = colors.accent; c.fill(); c.globalAlpha = 1;
-      if (gcode) {
-        c.beginPath(); featsOf(gcode).forEach(f => gpath(f)); c.fillStyle = colors.accent; c.fill();
-        const ctr = GEO.get(gcode).center;
-        if (d3.geoDistance(ctr, [-grot[0], -grot[1]]) < 1.45) {
-          const p = gproj(ctr);
-          c.beginPath(); c.arc(p[0], p[1], 9 * dpr, 0, 7); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 1.5 * dpr; c.stroke();
-          c.beginPath(); c.arc(p[0], p[1], 3 * dpr, 0, 7); c.fillStyle = '#fff'; c.fill();
-        }
-      }
-      c.beginPath(); gpath({ type: 'Sphere' }); c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = dpr; c.stroke();
-    }
-
     const goTo = (i, smooth = true) => {
       const e = evs[clamp(i, 0, evs.length - 1)], left = Math.round(e.x - SW / 2);
       if (smooth) stage.scrollTo({ left, behavior: 'smooth' });
       else stage.scrollLeft = left;
     };
-    stage.addEventListener('click', e => {
-      const st = e.target.closest('.tl-stop');
-      if (!st) return;
+
+    // bulle touchée : on centre le pays et on ouvre ses photos
+    async function openPhotos(e) {
+      let ph = [];
+      try { ph = await PhotoDB.byCountry(e.c); } catch {}
+      if (!ph.length) { toast(`Pas encore de photos pour ${e.name}`); return; }
+      sheet.code = e.c;
+      sheet.photos = ph;
+      openGallery();
+      const np = ph.filter(pics).length, nv = ph.length - np;
+      $('#gal-count').textContent = [np ? plural(np, 'photo') : '', nv ? plural(nv, 'vidéo') : ''].filter(Boolean).join(' · ');
+    }
+    stage.addEventListener('click', ev => {
+      const st = ev.target.closest('.tl-stop');
+      if (!st || playing) return;
       const i = +st.dataset.i;
-      if (i === act) openTrip(evs[i]); else goTo(i);
+      if (i !== act) goTo(i);
+      openPhotos(evs[i]);
     });
     stage.addEventListener('wheel', e => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft += e.deltaY; }
     }, { passive: false });
     document.addEventListener('keydown', e => {
-      if (!isOpen) return;
+      if (!isOpen || playing) return;
       if (e.key === 'ArrowRight') goTo(act + 1);
       else if (e.key === 'ArrowLeft') goTo(act - 1);
       else if (e.key === 'Escape') close();
     });
-    $('#tl-card').addEventListener('click', e => {
-      const b = e.target.closest('.tlc-open');
-      if (b) openTrip(evs.find(ev => ev.c === b.dataset.c));
-    });
     $('#tl-prev').onclick = () => goTo(act - 1);
     $('#tl-next').onclick = () => goTo(act + 1);
     $('#tl-close').onclick = () => close();
+
+    /* --- Rétrospective animée --- */
+    let playing = false, paused = false, runId = 0, urls = [];
+    const alive = id => id === runId && isOpen;
+    // attente qui s'arrête pendant la pause et s'annule si on quitte
+    const wait = (ms, id) => new Promise(res => {
+      let left = ms, last = performance.now();
+      const step = now => {
+        if (!alive(id)) return res(false);
+        if (!paused) left -= now - last;
+        last = now;
+        left <= 0 ? res(true) : requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const glide = (to, ms, id) => new Promise(res => {
+      const from = stage.scrollLeft;
+      let t = 0, last = performance.now();
+      const step = now => {
+        if (!alive(id)) return res(false);
+        if (!paused) t += now - last;
+        last = now;
+        const k = Math.min(1, t / ms);
+        stage.scrollLeft = from + (to - from) * d3.easeCubicInOut(k);
+        k < 1 ? requestAnimationFrame(step) : res(true);
+      };
+      requestAnimationFrame(step);
+    });
+    function best(e) {
+      const all = e.ph.filter(pics);
+      const out = all.filter(p => p.fav).slice(0, 4);
+      const pool = (e.yr.filter(pics).length ? e.yr.filter(pics) : all).filter(p => !out.includes(p));
+      const need = Math.min(4 - out.length, pool.length);
+      for (let k = 0; k < need; k++) out.push(pool[Math.floor((k + 0.5) * pool.length / need)]);
+      return out.sort((a, b) => a.date - b.date);
+    }
+    async function loadPic(p) {
+      let src = null;
+      try { src = await photoSrc(p); } catch {}
+      if (!src) { try { src = await thumbSrc(p); } catch {} }
+      if (!src) return null;
+      if (src.startsWith('blob:')) urls.push(src);
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = src;
+      try { await img.decode(); } catch { return null; }
+      return img;
+    }
+    const fmtDay = d => { d = new Date(isNaN(+d) ? d : +d); return `${d.getDate()} ${MONTHS_FR[d.getMonth()]} ${d.getFullYear()}`; };
+    async function showTrip(e, loading, id) {
+      rtPile.innerHTML = '';
+      rtCap.innerHTML = `<img class="rc-fl" src="${flagSrc(e.c)}" alt=""><b>${esc(e.name)}</b><span>${cap(dateLabel(e))}</span><small>${e.i + 1}${e.i ? 'e' : 'er'} voyage${e.n ? ` · ${plural(e.n, 'souvenir')}` : ''}</small>`;
+      rt.classList.remove('leave');
+      rt.classList.add('show');
+      const imgs = (await loading).filter(Boolean);
+      if (!alive(id)) return false;
+      for (let k = 0; k < imgs.length; k++) {
+        const f = document.createElement('figure');
+        const r = (k % 2 ? 1 : -1) * (3 + Math.random() * 4);
+        f.className = 'rt-pol';
+        f.style.cssText = `--r:${r.toFixed(1)}deg;--x:${((k % 2 ? 1 : -1) * (8 + k * 6)).toFixed(0)}px;--y:${(-k * 4).toFixed(0)}px`;
+        f.appendChild(imgs[k]);
+        const cap2 = document.createElement('figcaption');
+        cap2.textContent = fmtDay(imgs[k].dataset.d);
+        f.appendChild(cap2);
+        rtPile.appendChild(f);
+        if (!(await wait(k === imgs.length - 1 ? 2300 : 1700, id))) return false;
+      }
+      rt.classList.add('leave');
+      if (!(await wait(480, id))) return false;
+      rt.classList.remove('show', 'leave');
+      rtPile.innerHTML = '';
+      urls.forEach(u => URL.revokeObjectURL(u));
+      urls = [];
+      return wait(250, id);
+    }
+    const prep = e => Promise.all(best(e).map(async p => { const img = await loadPic(p); if (img) img.dataset.d = p.date; return img; }));
+    async function play() {
+      if (!evs.length) return;
+      const id = ++runId;
+      playing = true; paused = false;
+      root.classList.add('playing');
+      root.classList.remove('paused');
+      rt.classList.remove('show', 'leave', 'end');
+      rtFill.style.transform = 'scaleX(0)';
+      let next = prep(evs[0]);
+      for (let i = 0; i < evs.length; i++) {
+        const e = evs[i], loading = next;
+        rtFill.style.transform = `scaleX(${(i / evs.length).toFixed(4)})`;
+        if (!(await glide(e.x - SW / 2, i ? 1300 : 700, id))) return;
+        next = i + 1 < evs.length ? prep(evs[i + 1]) : null;
+        if (!(await wait(420, id))) return;
+        if (e.n && e.ph.some(pics)) { if (!(await showTrip(e, loading, id))) return; }
+        else if (!(await wait(1200, id))) return;
+      }
+      rtFill.style.transform = 'scaleX(1)';
+      const nc = new Set(evs.map(e => e.c)).size, y0 = evs[0].y, y1 = evs[evs.length - 1].y;
+      rtEnd.innerHTML = `<div class="re-flags">${evs.slice(-14).map((e, k) => `<img src="${flagSrc(e.c)}" alt="" style="--k:${k}">`).join('')}</div>`
+        + `<b>${plural(evs.length, 'voyage')} · ${plural(nc, 'pays').replace('payss', 'pays')}</b><span>${y0 === y1 ? y0 : `${y0} → ${y1}`}</span>`
+        + `<div class="re-btns"><button id="re-again">Revoir</button><button id="re-close">Terminer</button></div>`;
+      rt.classList.add('show', 'end');
+      $('#re-again').onclick = ev => { ev.stopPropagation(); play(); };
+      $('#re-close').onclick = ev => { ev.stopPropagation(); stopPlay(); };
+    }
+    function stopPlay() {
+      runId++;
+      playing = false; paused = false;
+      root.classList.remove('playing', 'paused');
+      rt.classList.remove('show', 'leave', 'end');
+      rtPile.innerHTML = '';
+      urls.forEach(u => URL.revokeObjectURL(u));
+      urls = [];
+    }
+    $('#tl-play').onclick = () => play();
+    $('#rt-close').onclick = ev => { ev.stopPropagation(); stopPlay(); };
+    rt.addEventListener('click', () => {
+      if (!playing || rt.classList.contains('end')) return;
+      paused = !paused;
+      root.classList.toggle('paused', paused);
+    });
 
     function build(keepIdx) {
       SW = stage.clientWidth;
@@ -2749,17 +2816,17 @@
 
     async function open() {
       const list = await collect();
-      if (!list.length) { toast('Ajoute l\'année de tes voyages sur la fiche d\'un pays pour créer ta frise'); return; }
+      if (!list.length) { toast('Ajoute l\'année de tes voyages sur la fiche d\'un pays pour créer ta ligne du temps'); return; }
       evs = list;
       isOpen = true;
-      act = -1; bigCur = null; gcode = null;
+      act = -1; bigCur = null;
       $('#tl-bigyear').innerHTML = '';
-      $('#tl-card').innerHTML = '';
       world.innerHTML = '';
       const y0 = evs[0].y, y1 = evs[evs.length - 1].y;
-      $('#tl-sub').textContent = `${evs.length} voyage${evs.length > 1 ? 's' : ''} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}`;
+      $('#tl-sub').textContent = `${plural(evs.length, 'voyage')} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}`;
       root.classList.remove('ready');
       root.classList.add('show');
+      document.body.classList.add('tl-on');
       try { if (SO) await SO.lock({ orientation: 'landscape' }); } catch {}
       try { Plugins.StatusBar && Plugins.StatusBar.hide(); } catch {}
       await new Promise(r => setTimeout(r, SO ? 450 : 30));
@@ -2767,28 +2834,24 @@
     }
     async function close() {
       if (!isOpen) return;
+      stopPlay();
       isOpen = false;
       root.classList.remove('show', 'ready');
-      cancelAnimationFrame(graf);
-      graf = 0;
+      document.body.classList.remove('tl-on');
       try { if (SO) await SO.unlock(); } catch {}
       try { Plugins.StatusBar && Plugins.StatusBar.show(); } catch {}
       setTimeout(() => { if (!isOpen) world.innerHTML = ''; }, 300);
       globe.dirty = true;
     }
-    async function openTrip(e) {
-      if (!e) return;
-      await close();
-      setTimeout(() => openSheet(e.c), SO ? 450 : 50);
-    }
+    const back = () => (playing ? stopPlay() : close());
     $('#frise').addEventListener('click', () => open());
-    return { open, close, isOpen: () => isOpen };
+    return { open, close, back, isOpen: () => isOpen };
   })();
 
   /* ---------- Bouton retour Android ---------- */
   try {
     Plugins.App && Plugins.App.addListener('backButton', () => {
-      if (TL.isOpen()) return TL.close();
+      if (TL.isOpen() && !pvOpen() && !galleryOpen()) return TL.back();
       if ($('#confirm').classList.contains('show')) return closeConfirm(false);
       if (cpOpen()) return closeColor();
       if ($('#onboard').classList.contains('show')) { if (!onboardFirst) closeOnboard(); return; }
@@ -2811,8 +2874,10 @@
     const el = $('#intro'), canvas = $('#intro-globe'), ctx = canvas.getContext('2d');
     const proj = d3.geoOrthographic().clipAngle(90);
     const path = d3.geoPath(proj, ctx);
-    const C = { ocean: '#141414', ocean2: '#262626', land: '#D9D9D9', line: '#141414' };
-    const stars = d3.range(120).map(() => [Math.random(), Math.random(), 0.4 + Math.random() * 1.3, Math.random()]);
+    const C = { ocean: '#141414', ocean2: '#2a2a2a', land: '#D9D9D9', line: '#141414' };
+    const stars = d3.range(110).map(() => [Math.random(), Math.random(), 0.5 + Math.random() * 1.3, Math.random()]);
+    const PLANE = new Path2D('M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
+    const TILT = -0.32;
     let W, H, dpr, skip = false;
     const size = () => {
       const r = el.getBoundingClientRect();
@@ -2820,80 +2885,128 @@
       W = r.width; H = r.height;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     };
-    function draw(rot, f, alpha, hl, fast) {
+    // position sur l'orbite de l'avion (ellipse inclinée autour du globe)
+    const orbit = (X, Y, R, a) => {
+      const ex = Math.cos(a) * R * 1.5, ey = Math.sin(a) * R * 0.42;
+      return [X + ex * Math.cos(TILT) - ey * Math.sin(TILT), Y + ex * Math.sin(TILT) + ey * Math.cos(TILT), Math.sin(a)];
+    };
+    function drawPlane(X, Y, R, a, alpha, front) {
+      if (alpha <= 0) return;
+      for (let k = 14; k >= 1; k--) {
+        const [x, y, z] = orbit(X, Y, R, a - k * 0.09);
+        if ((z > 0) !== front) continue;
+        ctx.globalAlpha = alpha * (1 - k / 15) * 0.8;
+        ctx.beginPath(); ctx.arc(x, y, 1.1 + (1 - k / 15) * 1.6, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
+      }
+      const [x, y, z] = orbit(X, Y, R, a);
+      if ((z > 0) !== front) return;
+      const [x2, y2] = orbit(X, Y, R, a + 0.02);
+      const s = (0.75 + 0.35 * z) * R / 90;
+      ctx.globalAlpha = alpha;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(y2 - y, x2 - x) + Math.PI / 2);
+      ctx.scale(s, s);
+      ctx.translate(-11.5, -12);
+      ctx.fillStyle = '#fff';
+      ctx.fill(PLANE);
+      ctx.restore();
+    }
+    function draw(o) {
       if (el.clientWidth !== W || el.clientHeight !== H) size();
-      const X = W / 2, Y = H / 2 - 30, R = Math.min(W, H) * 0.24 * f;
-      const G = fast ? LO : HI;
+      const X = W / 2, Y = H / 2 - 20, R = Math.min(W, H) * 0.25 * o.f;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      ctx.globalAlpha = alpha;
       stars.forEach(([sx, sy, sr, ph]) => {
         const x = sx * W, y = sy * H;
-        if (Math.hypot(x - X, y - Y) < R * 1.08) return;
-        ctx.globalAlpha = alpha * (0.25 + 0.6 * Math.abs(Math.sin(ph * 6 + performance.now() / 900)));
-        ctx.beginPath(); ctx.arc(x, y, sr, 0, Math.PI * 2); ctx.fillStyle = C.land; ctx.fill();
+        ctx.globalAlpha = o.stars * (0.25 + 0.6 * Math.abs(Math.sin(ph * 6 + performance.now() / 700)));
+        ctx.beginPath(); ctx.arc(x, y, sr, 0, 7); ctx.fillStyle = C.land; ctx.fill();
       });
-      ctx.globalAlpha = alpha;
-      proj.translate([X, Y]).scale(R).rotate(rot).precision(fast ? 1.6 : 0.5);
-      const sea = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
-      sea.addColorStop(0, C.ocean2); sea.addColorStop(1, C.ocean);
-      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.fillStyle = sea; ctx.fill();
-      ctx.beginPath(); path(G.land); ctx.fillStyle = C.land; ctx.fill();
-      if (hl > 0) {
-        ctx.beginPath(); (G.byC.get(state.home) || GEO.get(state.home).feats).forEach(f => path(f));
-        ctx.fillStyle = d3.interpolateRgb(C.land, colors.accent)(hl); ctx.fill();
-        if (GEO.get(state.home).small) {
-          const p = proj(GEO.get(state.home).center);
-          if (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 2 + 3 * hl, 0, Math.PI * 2); ctx.fillStyle = colors.accent; ctx.fill(); }
+      drawPlane(X, Y, R, o.pa, o.plane, false);
+      if (R > 0.5) {
+        ctx.globalAlpha = 1;
+        ctx.save();
+        // étirement / écrasement façon dessin animé
+        ctx.translate(X, Y); ctx.scale(o.sx, o.sy); ctx.translate(-X, -Y);
+        proj.translate([X, Y]).scale(R).rotate(o.rot).precision(1.6);
+        const sea = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
+        sea.addColorStop(0, C.ocean2); sea.addColorStop(1, C.ocean);
+        ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fillStyle = sea; ctx.fill();
+        ctx.beginPath(); path(LO.land); ctx.fillStyle = C.land; ctx.fill();
+        const g = GEO.get(state.home);
+        if (o.hl > 0) {
+          ctx.beginPath(); (LO.byC.get(state.home) || g.feats).forEach(f => path(f));
+          ctx.fillStyle = d3.interpolateRgb(C.land, colors.accent)(o.hl); ctx.fill();
         }
+        ctx.beginPath(); path(LO.borders); ctx.strokeStyle = C.line; ctx.lineWidth = 0.5; ctx.stroke();
+        // reflet brillant
+        const gl = ctx.createRadialGradient(X - R * 0.45, Y - R * 0.5, 0, X - R * 0.45, Y - R * 0.5, R * 0.7);
+        gl.addColorStop(0, 'rgba(255,255,255,.16)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fillStyle = gl; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = C.ocean; ctx.stroke();
+        if (o.ring > 0 && o.ring < 1) {
+          const p = proj(g.center);
+          if (p) {
+            ctx.globalAlpha = 1 - o.ring;
+            ctx.beginPath(); ctx.arc(p[0], p[1], 4 + o.ring * R * 0.45, 0, 7);
+            ctx.strokeStyle = colors.accent; ctx.lineWidth = 3 * (1 - o.ring) + 0.5; ctx.stroke();
+          }
+        }
+        ctx.restore();
       }
-      ctx.beginPath(); path(G.borders); ctx.strokeStyle = C.line; ctx.lineWidth = 0.5; ctx.stroke();
-      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = C.ocean; ctx.stroke();
+      drawPlane(X, Y, R, o.pa, o.plane, true);
       ctx.globalAlpha = 1;
     }
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    const run = (dur, fn, ease) => new Promise(res => {
+    const run = (dur, fn) => new Promise(res => {
       const t0 = performance.now();
       const step = () => {
         const k = skip ? 1 : Math.min(1, (performance.now() - t0) / dur);
-        fn(ease ? ease(k) : k, k);
+        fn(k);
         k < 1 ? requestAnimationFrame(step) : res();
       };
       requestAnimationFrame(step);
     });
+    const seg = (k, a, b) => Math.max(0, Math.min(1, (k - a) / (b - a)));
     async function play() {
       const code = state.home, geo = GEO.get(code);
       skip = false;
       introAt = performance.now();
+      el.style.opacity = '';
       el.classList.add('show');
       document.body.classList.add('intro');
       size();
       globe.lookAt(code, geo.small ? 2.2 : 1);
-      const target = [-geo.center[0], 0];
-      const close = [target[0], Math.max(-70, Math.min(70, -geo.center[1]))];
-      const from = [target[0] - 720, 0];
-      const spin = d3.interpolate(from, target);
-      const name = $('#intro-name');
-      name.getAnimations().forEach(a => a.cancel());
-      name.innerHTML = '<div class="iw">' + 'NOMAD'.split('').map((l, i) => `<span style="--i:${i}">${l}</span>`).join('') + '</div><i class="il"></i>';
-      await run(1700, (e, k) => {
-        const appear = d3.easeBackOut.overshoot(1.3)(Math.min(1, k / 0.25));
-        draw(spin(e), Math.max(0.01, appear), Math.min(1, k / 0.15), Math.max(0, (k - 0.7) / 0.3), true);
-      }, d3.easeCubicOut);
-      const veil = $('#veil');
-      $('#intro-name').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
-      await run(900, (e, k) => {
-        draw(d3.interpolate(target, close)(Math.min(1, e * 2.5)), 1 + 34 * e, 1, 1, true);
-        veil.style.opacity = Math.max(0, (k - 0.35) / 0.65);
-      }, d3.easeCubicIn);
-      veil.style.opacity = 1;
-      el.classList.remove('show');
+      const target = [-geo.center[0], Math.max(-35, Math.min(35, -geo.center[1] * 0.6))];
+      const spin = d3.interpolate([target[0] - 540, 10], target);
+      const pop = d3.easeElasticOut.amplitude(1).period(0.42);
+      // apparition : le globe rebondit, tourne, l'avion fait le tour
+      await run(2300, k => {
+        const kp = seg(k, 0, 0.42), w = Math.sin(seg(k, 0.05, 0.55) * Math.PI * 3) * (1 - seg(k, 0.05, 0.55)) * 0.12;
+        draw({
+          f: Math.max(0.001, pop(kp)), sx: 1 + w, sy: 1 - w,
+          rot: spin(d3.easeCubicOut(seg(k, 0, 0.75))),
+          stars: seg(k, 0, 0.3),
+          pa: -Math.PI * 0.85 + d3.easeSinInOut(seg(k, 0.12, 1)) * Math.PI * 2.3,
+          plane: seg(k, 0.12, 0.22) * (1 - seg(k, 0.88, 1)),
+          hl: d3.easeCubicOut(seg(k, 0.62, 0.8)), ring: seg(k, 0.64, 0.92),
+        });
+      });
+      // anticipation puis plongée vers la carte, en fondu
+      await run(260, k => {
+        const q = d3.easeSinInOut(k);
+        draw({ f: 1 - 0.08 * q, sx: 1 + 0.05 * q, sy: 1 - 0.05 * q, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 0 });
+      });
       document.body.classList.remove('intro');
       globe.hold(3500);
-      await wait(80);
-      await veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' }).finished;
-      veil.getAnimations().forEach(a => a.cancel());
-      veil.style.opacity = 0;
+      await run(650, k => {
+        const q = d3.easeCubicIn(k);
+        draw({ f: 0.92 + 2.6 * q, sx: 1 - 0.04 * (1 - k), sy: 1 + 0.04 * (1 - k), rot: target, stars: 1 - k, pa: 0, plane: 0, hl: 1, ring: 0 });
+        el.style.opacity = String(1 - d3.easeCubicIn(seg(k, 0.15, 1)));
+      });
+      el.classList.remove('show');
+      el.style.opacity = '';
+      await wait(0);
     }
     el.addEventListener('click', () => { skip = true; });
     return { play };

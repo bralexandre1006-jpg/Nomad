@@ -307,7 +307,6 @@
 
   <div id="intro" class="show">
     <canvas id="intro-globe"></canvas>
-    <div id="intro-name"></div>
   </div>
   <div id="veil"></div>
 
@@ -330,11 +329,22 @@
     <header class="tl-top">
       <button class="tl-btn" id="tl-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <div class="tl-title"><b>Ma ligne du temps</b><small id="tl-sub"></small></div>
-      <div class="tl-nav"><button class="tl-btn" id="tl-prev" aria-label="Voyage précédent"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button class="tl-btn" id="tl-next" aria-label="Voyage suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+      <div class="tl-nav">
+        <button class="tl-btn tl-play" id="tl-play" aria-label="Lancer la rétrospective"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Rétrospective</span></button>
+        <button class="tl-btn" id="tl-prev" aria-label="Voyage précédent"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button class="tl-btn" id="tl-next" aria-label="Voyage suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
     </header>
-    <aside class="tl-panel"><canvas id="tl-globe"></canvas><div class="tl-card" id="tl-card"></div></aside>
     <div class="tl-needle"></div>
     <div class="tl-stage" id="tl-stage"><div class="tl-world" id="tl-world"></div></div>
+    <div class="tl-retro" id="tl-retro">
+      <div class="rt-bar" id="rt-bar"><i></i></div>
+      <button class="tl-btn rt-x" id="rt-close" aria-label="Arrêter la rétrospective"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="rt-cap" id="rt-cap"></div>
+      <div class="rt-pile" id="rt-pile"></div>
+      <div class="rt-end" id="rt-end"></div>
+      <div class="rt-pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></div>
+    </div>
   </section>
 
   <div id="cpick">
