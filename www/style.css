@@ -17,7 +17,7 @@
   --ocean: #1E1E1E;
   --ocean-2: #2E2E2E;
   --land: #D6D6D6;
-  --border: rgba(0, 0, 0, .45);
+  --border: rgba(0, 0, 0, .6);
   --graticule: rgba(255, 255, 255, .05);
   --accent: #2EBD59;
   --accent-ink: #FFFFFF;
@@ -43,7 +43,7 @@
   --ocean: #0D0D0D;
   --ocean-2: #1C1C1C;
   --land: #3A3A3A;
-  --border: rgba(255, 255, 255, .16);
+  --border: rgba(0, 0, 0, .8);
   --graticule: rgba(255, 255, 255, .035);
   --shadow: 0 12px 34px rgba(0, 0, 0, .5);
   color-scheme: dark;

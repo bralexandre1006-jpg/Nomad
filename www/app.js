@@ -266,18 +266,29 @@
     ctx.font = `600 ${fs}px Outfit, system-ui, sans-serif`;
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const boxes = [];
+    const hit = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    // étiquette au-dessus, sinon dessous, à droite ou à gauche du point
     pts.sort((a, b) => b.active - a.active).forEach(({ pt, n, active }) => {
-      const w = ctx.measureText(n).width + px * 2, h = fs + py * 2;
-      const x = pt[0] - w / 2, y = pt[1] - gap - h;
-      const b = [x, y, x + w, y + h];
-      if (!active && boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return;
-      boxes.push(b);
+      const w = ctx.measureText(n).width + px * 2, h = fs + py * 2, g2 = 7 / k;
+      const opts = [
+        ['up', pt[0] - w / 2, pt[1] - gap - h], ['down', pt[0] - w / 2, pt[1] + gap],
+        ['right', pt[0] + g2 + 4 / k, pt[1] - h / 2], ['left', pt[0] - g2 - 4 / k - w, pt[1] - h / 2],
+      ];
+      let o = opts.find(([, x, y]) => !hit([x, y, x + w, y + h]));
+      if (!o) { if (!labelsAll && !focus) return; o = opts[0]; }
+      const [side, x, y] = o;
+      boxes.push([x, y, x + w, y + h]);
       ctx.fillStyle = active ? colors.city : 'rgba(18, 18, 18, .9)';
       roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(pt[0] - 4 / k, y + h); ctx.lineTo(pt[0] + 4 / k, y + h); ctx.lineTo(pt[0], y + h + 4 / k); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      if (side === 'up') { ctx.moveTo(pt[0] - 4 / k, y + h); ctx.lineTo(pt[0] + 4 / k, y + h); ctx.lineTo(pt[0], y + h + 4 / k); }
+      else if (side === 'down') { ctx.moveTo(pt[0] - 4 / k, y); ctx.lineTo(pt[0] + 4 / k, y); ctx.lineTo(pt[0], y - 4 / k); }
+      else if (side === 'right') { ctx.moveTo(x, pt[1] - 4 / k); ctx.lineTo(x, pt[1] + 4 / k); ctx.lineTo(x - 4 / k, pt[1]); }
+      else { ctx.moveTo(x + w, pt[1] - 4 / k); ctx.lineTo(x + w, pt[1] + 4 / k); ctx.lineTo(x + w + 4 / k, pt[1]); }
+      ctx.closePath(); ctx.fill();
       if (!active) { ctx.lineWidth = 1 / k; ctx.strokeStyle = 'rgba(255,255,255,.12)'; roundRect(ctx, x, y, w, h, h / 2); ctx.stroke(); }
       ctx.fillStyle = active ? '#111' : '#fff';
-      ctx.fillText(n, pt[0], y + h / 2 + 0.5 / k);
+      ctx.fillText(n, x + w / 2, y + h / 2 + 0.5 / k);
     });
     ctx.restore();
   }
@@ -347,7 +358,7 @@
       ctx.beginPath();
       visitedGeo().forEach(code => (G.byC.get(code) || []).forEach(f => seen(f._ci) && path(f)));
       ctx.fillStyle = colors.accent; ctx.fill();
-      ctx.beginPath(); G.borderParts.forEach(o => seen(o) && path(o.g)); ctx.strokeStyle = colors.border; ctx.lineWidth = 0.6; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.beginPath(); G.borderParts.forEach(o => seen(o) && path(o.g)); ctx.strokeStyle = colors.border; ctx.lineWidth = 0.9; ctx.lineJoin = 'round'; ctx.stroke();
 
       const c = proj.invert([X, Y]);
       SMALL.forEach(code => {
@@ -597,6 +608,8 @@
     };
     g.top = () => canvas.getBoundingClientRect().top;
     g.zoom = () => zoom;
+    g.base = () => base;
+    g.zoomTo = (z1, dur) => { anim = { t0: performance.now(), dur, interp: d3.interpolate([rot[0], rot[1]], [rot[0], rot[1]]), z0: zoom, z1, oy0: offY, oy1: offY }; };
     g.lookAt = (code, z) => {
       const geo = GEO.get(code);
       if (!geo) return;
@@ -660,7 +673,7 @@
       wishGeo().forEach(code => { const p = P.byC.get(code); if (p) ctx.fill(p); });
       ctx.fillStyle = colors.accent;
       visitedGeo().forEach(code => { const p = P.byC.get(code); if (p) ctx.fill(p); });
-      ctx.lineWidth = (interactive ? 0.6 : 0.4) / t.k; ctx.strokeStyle = colors.border; ctx.stroke(P.borders);
+      ctx.lineWidth = (interactive ? 0.9 : 0.5) / t.k; ctx.strokeStyle = colors.border; ctx.stroke(P.borders);
       const rv = (interactive ? 3 : 1.8) / Math.sqrt(t.k);
       SMALL.forEach(code => {
         if (!isVisited(code) || Math.sqrt(GEO.get(code).area) * proj.scale() * t.k > 2.5) return;
@@ -1344,34 +1357,61 @@
   }
 
   // villes retrouvées grâce au lieu de prise de vue (GPS) des photos
+  const geoBox = new Map();
+  const inGeo = (c, pt, m = 0) => {
+    const g = GEO.get(c);
+    if (!g || !g.feats.length) return false;
+    let bx = geoBox.get(c);
+    if (!bx) geoBox.set(c, bx = g.feats.map(f => d3.geoBounds(f)));
+    return bx.some(([[x0, y0], [x1, y1]]) => pt[0] >= x0 - m && pt[0] <= x1 + m && pt[1] >= y0 - m && pt[1] <= y1 + m)
+      && (m > 0 || g.feats.some(f => d3.geoContains(f, pt)));
+  };
+  // île / région / pays où la photo a été prise (l'album sert de repli)
+  function regionOf(pt, code) {
+    const top = c => (SUBMAP.get(c) || {}).p || c;
+    const subsIn = c => SUBS.filter(x => x.p === c);
+    const pick = c => subsIn(c).find(x => inGeo(x.c, pt)) || subsIn(c).find(x => inGeo(x.c, pt, 0.06));
+    const home = top(code);
+    let s = pick(home);
+    if (s) return s.c;
+    if (inGeo(home, pt)) return code;
+    for (const c of COUNTRIES) {
+      if (c.c === home || !inGeo(c.c, pt)) continue;
+      s = pick(c.c);
+      return s ? s.c : c.c;
+    }
+    return code;
+  }
   async function autoCities(code, pts) {
     if (!pts.length) return [];
-    const list = await loadCities(code);
-    if (!list.length) return [];
-    const near = ([lon, lat]) => {
-      let best = null, bs = Infinity;
-      for (let i = 0; i < list.length; i++) {
-        const c = list[i], d = d3.geoDistance([lon, lat], [c[1], c[2]]) * 6371;
-        if (d > 20) continue;
-        const sc = d + 4 * Math.log10(1 + i);
-        if (sc < bs) { bs = sc; best = c; }
-      }
-      return best;
-    };
-    const mine = state.cities[code] || (state.cities[code] = []);
-    const added = [];
-    pts.forEach(p => {
-      const c = near(p);
-      if (!c || mine.some(x => x.n === c[0])) return;
-      mine.push({ n: c[0], c: [+c[1].toFixed(4), +c[2].toFixed(4)], d: Date.now(), auto: 1 });
-      added.push(c[0]);
-    });
-    if (!added.length) return [];
-    if (!isVisited(code)) state.visited[code] = Date.now();
+    const by = new Map();
+    pts.forEach(pt => { const r = regionOf(pt, code); (by.get(r) || by.set(r, []).get(r)).push(pt); });
+    const added = [], touched = [];
+    for (const [rc, list] of by) {
+      if (!byCode.has(rc) && !SUBMAP.has(rc)) continue;
+      touched.push(rc);
+      if (!isVisited(rc)) state.visited[rc] = Date.now();
+      const cities = await loadCities(rc);
+      const mine = state.cities[rc] || (state.cities[rc] = []);
+      list.forEach(([lon, lat]) => {
+        let best = null, bs = Infinity;
+        for (let i = 0; i < cities.length; i++) {
+          const c = cities[i], d = d3.geoDistance([lon, lat], [c[1], c[2]]) * 6371;
+          if (d > 20) continue;
+          const sc = d + 4 * Math.log10(1 + i);
+          if (sc < bs) { bs = sc; best = c; }
+        }
+        if (!best || mine.some(x => x.n === best[0])) return;
+        mine.push({ n: best[0], c: [+best[1].toFixed(4), +best[2].toFixed(4)], d: Date.now(), auto: 1 });
+        added.push(best[0]);
+      });
+      if (!mine.length) delete state.cities[rc];
+    }
+    if (!touched.length) return [];
     save();
     renderCounters();
-    updateVisitedUI(code);
-    if (sheet.code === code) renderCities();
+    touched.forEach(rc => updateVisitedUI(rc));
+    if (touched.includes(sheet.code)) renderCities();
     globe.dirty = true; plan.redraw(); mini.redraw();
     return added;
   }
@@ -2961,7 +3001,7 @@
       });
       drawPlane(X, Y, R, o.pa, o.plane, false);
       if (R > 0.5) {
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = o.a ?? 1;
         ctx.save();
         // étirement / écrasement façon dessin animé
         ctx.translate(X, Y); ctx.scale(o.sx, o.sy); ctx.translate(-X, -Y);
@@ -2969,13 +3009,14 @@
         const sea = ctx.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
         sea.addColorStop(0, C.ocean2); sea.addColorStop(1, C.ocean);
         ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.fillStyle = sea; ctx.fill();
-        ctx.beginPath(); path(LO.land); ctx.fillStyle = C.land; ctx.fill();
+        const G = o.f > 2.5 ? MID : LO;
+        ctx.beginPath(); path(G.land); ctx.fillStyle = C.land; ctx.fill();
         const g = GEO.get(state.home);
         if (o.hl > 0) {
-          ctx.beginPath(); (LO.byC.get(state.home) || g.feats).forEach(f => path(f));
+          ctx.beginPath(); ((o.f > 2.5 ? null : LO.byC.get(state.home)) || g.feats).forEach(f => path(f));
           ctx.fillStyle = d3.interpolateRgb(C.land, colors.accent)(o.hl); ctx.fill();
         }
-        ctx.beginPath(); path(LO.borders); ctx.strokeStyle = C.line; ctx.lineWidth = 0.5; ctx.stroke();
+        ctx.beginPath(); path(G.borders); ctx.strokeStyle = C.line; ctx.lineWidth = 0.5; ctx.stroke();
         // reflet brillant
         const gl = ctx.createRadialGradient(X - R * 0.45, Y - R * 0.5, 0, X - R * 0.45, Y - R * 0.5, R * 0.7);
         gl.addColorStop(0, 'rgba(255,255,255,.16)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
@@ -3022,36 +3063,44 @@
       tx.forEach((t, i) => { t.setAttribute('x', x.toFixed(1)); x += ws[i] + 8; });
       globe.lookAt(code, geo.small ? 2.2 : 1);
       const target = [-geo.center[0], Math.max(-35, Math.min(35, -geo.center[1] * 0.6))];
+      const close = [-geo.center[0], Math.max(-70, Math.min(70, -geo.center[1]))];
       const spin = d3.interpolate([target[0] - 540, 10], target);
-      const pop = d3.easeElasticOut.amplitude(1).period(0.42);
-      // apparition : le globe rebondit, tourne, l'avion fait le tour
-      await run(2300, k => {
-        const kp = seg(k, 0, 0.42), w = Math.sin(seg(k, 0.05, 0.55) * Math.PI * 3) * (1 - seg(k, 0.05, 0.55)) * 0.12;
+      const soft = d3.easeBackOut.overshoot(1.6);
+      // apparition en douceur depuis le noir, puis rebond, rotation et tour de l'avion
+      await run(2500, k => {
+        const kp = seg(k, 0, 0.36), w = Math.sin(seg(k, 0.12, 0.6) * Math.PI * 3) * (1 - seg(k, 0.12, 0.6)) * 0.08;
         draw({
-          f: Math.max(0.001, pop(kp)), sx: 1 + w, sy: 1 - w,
-          rot: spin(d3.easeCubicOut(seg(k, 0, 0.75))),
-          stars: seg(k, 0, 0.3),
-          pa: -Math.PI * 0.85 + d3.easeSinInOut(seg(k, 0.12, 1)) * Math.PI * 2.3,
-          plane: seg(k, 0.12, 0.22) * (1 - seg(k, 0.88, 1)),
-          hl: d3.easeCubicOut(seg(k, 0.62, 0.8)), ring: seg(k, 0.64, 0.92),
+          f: 0.55 + 0.45 * soft(kp), a: d3.easeCubicOut(seg(k, 0, 0.28)), sx: 1 + w, sy: 1 - w,
+          rot: spin(d3.easeCubicOut(seg(k, 0, 0.78))),
+          stars: d3.easeCubicIn(seg(k, 0, 0.4)),
+          pa: -Math.PI * 0.85 + d3.easeSinInOut(seg(k, 0.16, 1)) * Math.PI * 2.3,
+          plane: seg(k, 0.16, 0.26) * (1 - seg(k, 0.88, 1)),
+          hl: d3.easeCubicOut(seg(k, 0.64, 0.82)), ring: seg(k, 0.66, 0.94),
         });
       });
-      await run(600, () => draw({ f: 1, sx: 1, sy: 1, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 1 }));
+      await run(450, () => draw({ f: 1, sx: 1, sy: 1, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 1 }));
       nm.classList.add('out');
-      // anticipation puis plongée vers la carte, en fondu
-      await run(260, k => {
+      // zoom marqué sur le pays d'origine
+      const mn = Math.min(W, H), ang = Math.sqrt(Math.max(geo.area, 2e-6) / Math.PI);
+      const zApp = Math.max(2.5, Math.min(36, (0.22 * mn / ang) / globe.base()));
+      const fEnd = Math.max(2, (zApp * globe.base()) / (0.25 * mn));
+      const toClose = d3.interpolate(target, close);
+      await run(300, k => {
         const q = d3.easeSinInOut(k);
-        draw({ f: 1 - 0.08 * q, sx: 1 + 0.05 * q, sy: 1 - 0.05 * q, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 0 });
+        draw({ f: 1 - 0.07 * q, sx: 1 + 0.04 * q, sy: 1 - 0.04 * q, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 0 });
       });
+      await run(1300, k => {
+        const q = d3.easeCubicInOut(k);
+        draw({ f: 0.93 * Math.pow(fEnd / 0.93, q), sx: 1, sy: 1, rot: toClose(d3.easeCubicOut(k)), stars: 1 - q, pa: 0, plane: 0, hl: 1, ring: 0 });
+      });
+      // même cadrage sur la vraie carte, fondu enchaîné puis léger recul
+      globe.lookAt(code, zApp);
+      globe.hold(4000);
       document.body.classList.remove('intro');
-      globe.hold(3500);
-      await run(650, k => {
-        const q = d3.easeCubicIn(k);
-        draw({ f: 0.92 + 2.6 * q, sx: 1 - 0.04 * (1 - k), sy: 1 + 0.04 * (1 - k), rot: target, stars: 1 - k, pa: 0, plane: 0, hl: 1, ring: 0 });
-        el.style.opacity = String(1 - d3.easeCubicIn(seg(k, 0.15, 1)));
-      });
+      await run(550, k => { el.style.opacity = String(1 - d3.easeSinInOut(k)); });
       el.classList.remove('show');
       el.style.opacity = '';
+      globe.zoomTo(Math.max(geo.small ? 2.2 : 1, zApp * 0.45), 1400);
       await wait(0);
     }
     el.addEventListener('click', () => { skip = true; });
