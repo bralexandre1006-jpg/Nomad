@@ -3015,9 +3015,8 @@
       size();
       const nm = $('#intro-name');
       nm.classList.remove('out');
-      nm.innerHTML = '<defs><linearGradient id="in-grad" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#e8e8e8"/><stop offset="1" stop-color="#9a9a9a"/></linearGradient></defs>'
-        + 'NOMAD'.split('').map((l, i) => `<text x="${24 + i * 58}" y="70" style="--i:${i}">${l}</text>`).join('')
-        + '<path class="in-swoosh" d="M28 92 C 110 104, 210 104, 286 86"/><circle class="in-dot" cx="296" cy="83" r="5"/>';
+      nm.innerHTML = ''
+        + 'NOMAD'.split('').map((l, i) => `<text x="${24 + i * 58}" y="70" style="--i:${i}">${l}</text>`).join('');
       const tx = [...nm.querySelectorAll('text')], ws = tx.map(t => t.getComputedTextLength() || 50);
       let x = 160 - (ws.reduce((a, b) => a + b, 0) + 8 * (ws.length - 1)) / 2;
       tx.forEach((t, i) => { t.setAttribute('x', x.toFixed(1)); x += ws[i] + 8; });

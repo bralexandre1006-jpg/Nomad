@@ -454,17 +454,13 @@ body.intro .map-bottom { opacity: 0; transform: translateY(24px); pointer-events
 #intro-name { position: absolute; left: 50%; top: calc(50% - 20px + 25vmin + 22px); width: min(74vw, 320px); transform: translateX(-50%); overflow: visible; pointer-events: none; transition: opacity .35s ease, transform .45s var(--ease); }
 #intro-name.out { opacity: 0; transform: translateX(-50%) translateY(14px) scale(.94); }
 #intro-name text {
-  font: 800 66px/1 var(--font); fill: url(#in-grad); fill-opacity: 0; stroke: #fff; stroke-width: 1.4; stroke-linejoin: round;
+  font: 800 66px/1 var(--font); fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round;
   stroke-dasharray: 280; stroke-dashoffset: 280; transform-box: fill-box; transform-origin: 50% 100%;
-  animation: inDraw .75s cubic-bezier(.6, 0, .4, 1) forwards, inFill .45s ease-out forwards, inHop .7s cubic-bezier(.34, 1.56, .64, 1) both;
-  animation-delay: calc(450ms + var(--i) * 120ms), calc(1150ms + var(--i) * 80ms), calc(1150ms + var(--i) * 80ms);
+  animation: inDraw .75s cubic-bezier(.6, 0, .4, 1) forwards, inHop .7s cubic-bezier(.34, 1.56, .64, 1) both;
+  animation-delay: calc(450ms + var(--i) * 120ms), calc(1150ms + var(--i) * 80ms);
 }
 @keyframes inDraw { to { stroke-dashoffset: 0; } }
-@keyframes inFill { to { fill-opacity: 1; stroke-opacity: 0; } }
 @keyframes inHop { 0% { transform: none; } 40% { transform: translateY(-14px) scale(1.06, .94); } 70% { transform: translateY(0) scale(.96, 1.05); } 100% { transform: none; } }
-#intro-name .in-swoosh { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 300; stroke-dashoffset: 300; animation: inDraw .7s cubic-bezier(.6, 0, .3, 1) 1.45s forwards; }
-#intro-name .in-dot { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; animation: inDot .5s cubic-bezier(.34, 1.56, .64, 1) 2.05s forwards; }
-@keyframes inDot { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: none; } }
 #veil { position: fixed; inset: 0; z-index: 65; background: #000; opacity: 0; pointer-events: none; }
 
 #onboard {
