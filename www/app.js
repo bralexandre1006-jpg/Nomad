@@ -1323,9 +1323,12 @@
     try { res = await MI.pick(); } catch (e) { console.error('import natif', e); }
     hs.forEach(h => h && h.remove && h.remove());
     let ok = 0;
+    const pts = [];
     for (const it of res.items || []) {
       try {
-        await PhotoDB.add({ id: it.id, country: code, date: it.date || Date.now(), file: it.path, ...(it.thumb ? { thumbFile: it.thumb } : {}), ...(it.dur ? { dur: it.dur / 1000 } : {}), ...(it.type === 'video' ? { type: 'video', mime: it.mime } : {}) });
+        const geo = typeof it.lat === 'number' && typeof it.lon === 'number' ? { lat: it.lat, lon: it.lon } : {};
+        if (geo.lat != null) pts.push([geo.lon, geo.lat]);
+        await PhotoDB.add({ id: it.id, country: code, date: it.date || Date.now(), file: it.path, ...geo, ...(it.thumb ? { thumbFile: it.thumb } : {}), ...(it.dur ? { dur: it.dur / 1000 } : {}), ...(it.type === 'video' ? { type: 'video', mime: it.mime } : {}) });
         ok++;
       } catch {}
     }
@@ -1334,9 +1337,43 @@
     renderPhotoCounts();
     if (ok && !isVisited(code)) setVisited(code, true);
     if (sheet.code === code && sheet.open) loadAlbum();
+    const found = await autoCities(code, pts);
     const failed = (res.failed || 0) + ((res.items || []).length - ok);
     if (failed) await ask(`${ok} souvenir${ok > 1 ? 's' : ''} ajouté${ok > 1 ? 's' : ''}. ${failed} fichier${failed > 1 ? 's' : ''} n'${failed > 1 ? 'ont' : 'a'} pas pu être lu${failed > 1 ? 's' : ''}.`, 'OK', true);
-    else if (ok) toast(`${ok} souvenir${ok > 1 ? 's' : ''} ajouté${ok > 1 ? 's' : ''}`);
+    else if (ok) toast(`${ok} souvenir${ok > 1 ? 's' : ''} ajouté${ok > 1 ? 's' : ''}${found.length ? ` · ${found.length > 2 ? `${found.length} villes` : found.join(', ')} détectée${found.length > 1 ? 's' : ''}` : ''}`);
+  }
+
+  // villes retrouvées grâce au lieu de prise de vue (GPS) des photos
+  async function autoCities(code, pts) {
+    if (!pts.length) return [];
+    const list = await loadCities(code);
+    if (!list.length) return [];
+    const near = ([lon, lat]) => {
+      let best = null, bs = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i], d = d3.geoDistance([lon, lat], [c[1], c[2]]) * 6371;
+        if (d > 20) continue;
+        const sc = d + 4 * Math.log10(1 + i);
+        if (sc < bs) { bs = sc; best = c; }
+      }
+      return best;
+    };
+    const mine = state.cities[code] || (state.cities[code] = []);
+    const added = [];
+    pts.forEach(p => {
+      const c = near(p);
+      if (!c || mine.some(x => x.n === c[0])) return;
+      mine.push({ n: c[0], c: [+c[1].toFixed(4), +c[2].toFixed(4)], d: Date.now(), auto: 1 });
+      added.push(c[0]);
+    });
+    if (!added.length) return [];
+    if (!isVisited(code)) state.visited[code] = Date.now();
+    save();
+    renderCounters();
+    updateVisitedUI(code);
+    if (sheet.code === code) renderCities();
+    globe.dirty = true; plan.redraw(); mini.redraw();
+    return added;
   }
 
   /* ---------- Galerie ---------- */
@@ -2978,7 +3015,7 @@
       size();
       const nm = $('#intro-name');
       nm.classList.remove('out');
-      nm.innerHTML = '<defs><linearGradient id="in-grad" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e9e6ff"/><stop offset="1" stop-color="' + colors.accent + '"/></linearGradient></defs>'
+      nm.innerHTML = '<defs><linearGradient id="in-grad" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#e8e8e8"/><stop offset="1" stop-color="#9a9a9a"/></linearGradient></defs>'
         + 'NOMAD'.split('').map((l, i) => `<text x="${24 + i * 58}" y="70" style="--i:${i}">${l}</text>`).join('')
         + '<path class="in-swoosh" d="M28 92 C 110 104, 210 104, 286 86"/><circle class="in-dot" cx="296" cy="83" r="5"/>';
       const tx = [...nm.querySelectorAll('text')], ws = tx.map(t => t.getComputedTextLength() || 50);

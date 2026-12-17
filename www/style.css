@@ -462,8 +462,8 @@ body.intro .map-bottom { opacity: 0; transform: translateY(24px); pointer-events
 @keyframes inDraw { to { stroke-dashoffset: 0; } }
 @keyframes inFill { to { fill-opacity: 1; stroke-opacity: 0; } }
 @keyframes inHop { 0% { transform: none; } 40% { transform: translateY(-14px) scale(1.06, .94); } 70% { transform: translateY(0) scale(.96, 1.05); } 100% { transform: none; } }
-#intro-name .in-swoosh { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 300; stroke-dashoffset: 300; animation: inDraw .7s cubic-bezier(.6, 0, .3, 1) 1.45s forwards; }
-#intro-name .in-dot { fill: var(--accent); opacity: 0; transform-box: fill-box; transform-origin: center; animation: inDot .5s cubic-bezier(.34, 1.56, .64, 1) 2.05s forwards; }
+#intro-name .in-swoosh { fill: none; stroke: rgba(255,255,255,.85); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 300; stroke-dashoffset: 300; animation: inDraw .7s cubic-bezier(.6, 0, .3, 1) 1.45s forwards; }
+#intro-name .in-dot { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; animation: inDot .5s cubic-bezier(.34, 1.56, .64, 1) 2.05s forwards; }
 @keyframes inDot { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: none; } }
 #veil { position: fixed; inset: 0; z-index: 65; background: #000; opacity: 0; pointer-events: none; }
 

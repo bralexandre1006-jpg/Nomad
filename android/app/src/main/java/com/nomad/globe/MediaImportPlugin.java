@@ -11,6 +11,7 @@ import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
 
@@ -20,9 +21,12 @@ import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -39,7 +43,7 @@ import java.util.TimeZone;
  * Import natif des photos et vidéos : décodage Android (JPEG, HEIC, PNG…), redimensionnement
  * à 2048 px, rotation EXIF, copie des vidéos sans perte, directement dans files/photos/.
  */
-@CapacitorPlugin(name = "MediaImport")
+@CapacitorPlugin(name = "MediaImport", permissions = { @Permission(strings = { "android.permission.ACCESS_MEDIA_LOCATION" }, alias = "mediaLocation") })
 public class MediaImportPlugin extends Plugin {
 
     private static final int MAX_SIDE = 2048;
@@ -47,6 +51,20 @@ public class MediaImportPlugin extends Plugin {
 
     @PluginMethod
     public void pick(PluginCall call) {
+        // lieu de prise de vue (GPS) : Android le masque sans cette autorisation
+        if (Build.VERSION.SDK_INT >= 29 && getPermissionState("mediaLocation") != PermissionState.GRANTED) {
+            requestPermissionForAlias("mediaLocation", call, "locCb");
+            return;
+        }
+        openPicker(call);
+    }
+
+    @PermissionCallback
+    private void locCb(PluginCall call) {
+        openPicker(call);
+    }
+
+    private void openPicker(PluginCall call) {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("*/*");
         intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "video/*" });
@@ -114,6 +132,7 @@ public class MediaImportPlugin extends Plugin {
                     it.put("mime", mime);
                     it.put("path", "photos/" + out.getName());
                     it.put("date", videoDate(u));
+                    putLatLng(it, videoLatLng(u));
                     try {
                         File th = new File(dir, id + "_t.jpg");
                         long dur = videoThumb(out, th);
@@ -127,6 +146,7 @@ public class MediaImportPlugin extends Plugin {
                     it.put("path", "photos/" + out.getName());
                     if (th.exists()) it.put("thumb", "photos/" + th.getName());
                     it.put("date", imageDate(cr, u));
+                    putLatLng(it, imageLatLng(cr, u));
                 }
                 items.put(it);
             } catch (Throwable e) {
@@ -211,6 +231,43 @@ public class MediaImportPlugin extends Plugin {
             saveThumb(bmp, th);
         } finally {
             bmp.recycle();
+        }
+    }
+
+    private void putLatLng(JSObject it, double[] ll) {
+        if (ll == null || (ll[0] == 0 && ll[1] == 0) || Double.isNaN(ll[0]) || Double.isNaN(ll[1])) return;
+        it.put("lat", ll[0]);
+        it.put("lon", ll[1]);
+    }
+
+    private double[] imageLatLng(ContentResolver cr, Uri u) {
+        List<Uri> tries = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 29 && "media".equals(u.getAuthority())) {
+            try { tries.add(MediaStore.setRequireOriginal(u)); } catch (Throwable ignored) {}
+        }
+        tries.add(u);
+        for (Uri t : tries) {
+            try (InputStream in = cr.openInputStream(t)) {
+                if (in == null) continue;
+                float[] ll = new float[2];
+                if (new ExifInterface(in).getLatLong(ll)) return new double[] { ll[0], ll[1] };
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+
+    private double[] videoLatLng(Uri u) {
+        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(getContext(), u);
+            String s = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION);
+            if (s == null) return null;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)").matcher(s);
+            return m.find() ? new double[] { Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2)) } : null;
+        } catch (Throwable e) {
+            return null;
+        } finally {
+            try { mmr.release(); } catch (Throwable ignored) {}
         }
     }
 
