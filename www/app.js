@@ -2976,6 +2976,14 @@
       el.classList.add('show');
       document.body.classList.add('intro');
       size();
+      const nm = $('#intro-name');
+      nm.classList.remove('out');
+      nm.innerHTML = '<defs><linearGradient id="in-grad" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#e9e6ff"/><stop offset="1" stop-color="' + colors.accent + '"/></linearGradient></defs>'
+        + 'NOMAD'.split('').map((l, i) => `<text x="${24 + i * 58}" y="70" style="--i:${i}">${l}</text>`).join('')
+        + '<path class="in-swoosh" d="M28 92 C 110 104, 210 104, 286 86"/><circle class="in-dot" cx="296" cy="83" r="5"/>';
+      const tx = [...nm.querySelectorAll('text')], ws = tx.map(t => t.getComputedTextLength() || 50);
+      let x = 160 - (ws.reduce((a, b) => a + b, 0) + 8 * (ws.length - 1)) / 2;
+      tx.forEach((t, i) => { t.setAttribute('x', x.toFixed(1)); x += ws[i] + 8; });
       globe.lookAt(code, geo.small ? 2.2 : 1);
       const target = [-geo.center[0], Math.max(-35, Math.min(35, -geo.center[1] * 0.6))];
       const spin = d3.interpolate([target[0] - 540, 10], target);
@@ -2992,6 +3000,8 @@
           hl: d3.easeCubicOut(seg(k, 0.62, 0.8)), ring: seg(k, 0.64, 0.92),
         });
       });
+      await run(600, () => draw({ f: 1, sx: 1, sy: 1, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 1 }));
+      nm.classList.add('out');
       // anticipation puis plongée vers la carte, en fondu
       await run(260, k => {
         const q = d3.easeSinInOut(k);
