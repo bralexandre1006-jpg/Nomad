@@ -77,11 +77,59 @@
         landParts.push({ g: pg, ...cull(pg) });
       });
     });
-    const borderParts = borders.coordinates.map(line => { const g = { type: 'LineString', coordinates: line }; return { g, ...cull(g) }; });
+    const borderParts = [];
+    borders.coordinates.forEach(line => {
+      for (let i = 0; i < line.length - 1; i += 48) {
+        const g = { type: 'LineString', coordinates: line.slice(i, i + 49) };
+        borderParts.push({ g, ...cull(g) });
+      }
+    });
     byC.forEach(list => list.forEach(f => { f._ci = cull(f.geometry); }));
     return { byC, land, borders, landParts, borderParts };
   }
   const HI = buildGeo(window.NOMAD_WORLD);
+  // découpage des grands polygones en tuiles de 8° : au zoom fort on ne dessine que ce qui est à l'écran
+  const TILE = 8;
+  const capOf = g => {
+    const c = d3.geoCentroid(g); let r = 0;
+    const walk = co => { if (typeof co[0] === 'number') r = Math.max(r, d3.geoDistance(c, co)); else co.forEach(walk); };
+    walk(g.coordinates);
+    return { c, r };
+  };
+  function clipRect(poly, x0, y0, x1, y1) {
+    const rings = []; let ring = null;
+    const sink = {
+      point(x, y) { ring.push([x, y]); }, lineStart() { ring = []; }, lineEnd() { if (ring.length > 3) rings.push(ring); },
+      polygonStart() {}, polygonEnd() {}, sphere() {},
+    };
+    d3.geoStream({ type: 'Polygon', coordinates: poly }, d3.geoIdentity().clipExtent([[x0, y0], [x1, y1]]).stream(sink));
+    rings.forEach(r => { const a = r[0], b = r[r.length - 1]; if (a[0] !== b[0] || a[1] !== b[1]) r.push(a.slice()); });
+    const outer = [], holes = [];
+    rings.forEach(r => (d3.geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? holes : outer).push(r));
+    return outer.map(o => {
+      const pg = { type: 'Polygon', coordinates: [o] };
+      holes.filter(h => d3.geoContains(pg, h[0])).forEach(h => pg.coordinates.push(h));
+      return pg;
+    });
+  }
+  function tiled(geom) {
+    const out = [];
+    (geom.type === 'MultiPolygon' ? geom.coordinates : [geom.coordinates]).forEach(poly => {
+      let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
+      poly[0].forEach(([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+      if (x1 - x0 <= TILE * 1.5 && y1 - y0 <= TILE * 1.5) { const g = { type: 'Polygon', coordinates: poly }; out.push({ g, ...capOf(g) }); return; }
+      for (let gx = Math.floor(x0 / TILE) * TILE; gx < x1; gx += TILE)
+        for (let gy = Math.floor(y0 / TILE) * TILE; gy < y1; gy += TILE)
+          clipRect(poly, gx, gy, gx + TILE, gy + TILE).forEach(g => out.push({ g, ...capOf(g) }));
+    });
+    return out;
+  }
+  const landTiles = G => G._lt || (G._lt = G.landParts.flatMap(p => (p.r > 0.15 ? tiled(p.g) : [p])));
+  const countryTiles = (G, code) => {
+    const m = G._ct || (G._ct = new Map());
+    if (!m.has(code)) m.set(code, (G.byC.get(code) || []).flatMap(f => (f._ci.r > 0.15 ? tiled(f.geometry) : [{ g: f, ...f._ci }])));
+    return m.get(code);
+  };
   const LO = buildGeo(window.NOMAD_WORLD110);
   const MID = window.NOMAD_WORLDMID ? buildGeo(window.NOMAD_WORLDMID) : HI;
   const largestCenter = feats => {
@@ -348,15 +396,15 @@
 
       ctx.beginPath(); path(grat); ctx.strokeStyle = colors.graticule; ctx.lineWidth = 0.7; ctx.stroke();
 
-      ctx.beginPath(); G.landParts.forEach(o => seen(o) && path(o.g)); ctx.fillStyle = colors.land; ctx.fill();
+      ctx.beginPath(); (lod ? landTiles(G) : G.landParts).forEach(o => seen(o) && path(o.g)); ctx.fillStyle = colors.land; ctx.fill();
       const wl = wishGeo();
       if (wl.length) {
         ctx.beginPath();
-        wl.forEach(code => (G.byC.get(code) || []).forEach(f => seen(f._ci) && path(f)));
+        wl.forEach(code => (lod ? countryTiles(G, code).map(o => [o, o.g]) : (G.byC.get(code) || []).map(f => [f._ci, f])).forEach(([o, g]) => seen(o) && path(g)));
         ctx.fillStyle = colors.wish; ctx.fill();
       }
       ctx.beginPath();
-      visitedGeo().forEach(code => (G.byC.get(code) || []).forEach(f => seen(f._ci) && path(f)));
+      visitedGeo().forEach(code => (lod ? countryTiles(G, code).map(o => [o, o.g]) : (G.byC.get(code) || []).map(f => [f._ci, f])).forEach(([o, g]) => seen(o) && path(g)));
       ctx.fillStyle = colors.accent; ctx.fill();
       ctx.beginPath(); G.borderParts.forEach(o => seen(o) && path(o.g)); ctx.strokeStyle = colors.border; ctx.lineWidth = 0.9; ctx.lineJoin = 'round'; ctx.stroke();
 
@@ -641,9 +689,14 @@
       if (interactive) proj.fitSize([W, H], { type: 'Sphere' });
       else proj.fitExtent([[8, 8], [W - 8, H - 8]], { type: 'MultiPoint', coordinates: [[-168, -56], [180, 82], [-180, 82]] });
       const path = d3.geoPath(proj);
-      P = { sphere: new Path2D(path({ type: 'Sphere' })), land: new Path2D(path(HI.land)), borders: new Path2D(path(HI.borders)), byC: new Map(), pts: new Map() };
+      // version allégée (MID) pour la vue large, détaillée (HI) seulement en zoomant
+      const L = interactive ? MID : LO;
+      P = { sphere: new Path2D(path({ type: 'Sphere' })), land: new Path2D(path(HI.land)), borders: new Path2D(path(HI.borders)), byC: new Map(), pts: new Map(),
+        landL: new Path2D(path(L.land)), bordersL: new Path2D(path(L.borders)), byCL: new Map() };
       GEO.forEach((g, code) => {
         if (g.feats.length) P.byC.set(code, new Path2D(g.feats.map(f => path(f)).join('')));
+        const lf = L.byC.get(code);
+        if (lf && lf.length) P.byCL.set(code, new Path2D(lf.map(f => path(f)).join('')));
         P.pts.set(code, proj(g.center));
       });
       if (interactive) {
@@ -668,12 +721,13 @@
       ctx.fillRect(0, 0, W, H);
       ctx.setTransform(dpr * t.k, 0, 0, dpr * t.k, dpr * t.x, dpr * t.y);
       if (interactive) { ctx.fillStyle = colors.ocean; ctx.fill(P.sphere); }
-      ctx.fillStyle = colors.land; ctx.fill(P.land);
+      const lo = t.k < 3.5, byC = c => (lo && P.byCL.get(c)) || P.byC.get(c);
+      ctx.fillStyle = colors.land; ctx.fill(lo ? P.landL : P.land);
       ctx.fillStyle = colors.wish;
-      wishGeo().forEach(code => { const p = P.byC.get(code); if (p) ctx.fill(p); });
+      wishGeo().forEach(code => { const p = byC(code); if (p) ctx.fill(p); });
       ctx.fillStyle = colors.accent;
-      visitedGeo().forEach(code => { const p = P.byC.get(code); if (p) ctx.fill(p); });
-      ctx.lineWidth = (interactive ? 0.9 : 0.5) / t.k; ctx.strokeStyle = colors.border; ctx.stroke(P.borders);
+      visitedGeo().forEach(code => { const p = byC(code); if (p) ctx.fill(p); });
+      ctx.lineWidth = (interactive ? 0.9 : 0.5) / t.k; ctx.strokeStyle = colors.border; ctx.stroke(lo ? P.bordersL : P.borders);
       const rv = (interactive ? 3 : 1.8) / Math.sqrt(t.k);
       SMALL.forEach(code => {
         if (!isVisited(code) || Math.sqrt(GEO.get(code).area) * proj.scale() * t.k > 2.5) return;
@@ -2695,7 +2749,7 @@
       if (stopEls[prev]) stopEls[prev].classList.remove('on');
       stopEls[i].classList.add('on');
       loadFan(evs[i]);
-      arcEls.forEach((p, k) => p.classList.toggle('done', k < i));
+      for (let k = Math.min(i, Math.max(prev, 0)); k < Math.max(i, prev); k++) if (arcEls[k]) arcEls[k].classList.toggle('done', k < i);
       setBigYear(evs[i].y, prev < 0 || i > prev ? 1 : -1);
       if (prev >= 0 && !playing) { try { navigator.vibrate && navigator.vibrate(6); } catch {} }
     }
@@ -2721,23 +2775,11 @@
       else stage.scrollLeft = left;
     };
 
-    // bulle touchée : on centre le pays et on ouvre ses photos
-    async function openPhotos(e) {
-      let ph = [];
-      try { ph = await PhotoDB.byCountry(e.c); } catch {}
-      if (!ph.length) { toast(`Pas encore de photos pour ${e.name}`); return; }
-      sheet.code = e.c;
-      sheet.photos = ph;
-      openGallery();
-      const np = ph.filter(pics).length, nv = ph.length - np;
-      $('#gal-count').textContent = [np ? plural(np, 'photo') : '', nv ? plural(nv, 'vidéo') : ''].filter(Boolean).join(' · ');
-    }
     stage.addEventListener('click', ev => {
       const st = ev.target.closest('.tl-stop');
       if (!st || playing) return;
       const i = +st.dataset.i;
       if (i !== act) goTo(i);
-      openPhotos(evs[i]);
     });
     stage.addEventListener('wheel', e => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft += e.deltaY; }
@@ -3146,6 +3188,13 @@
   $('#home-row').onclick = () => openOnboard(false);
 
   /* ---------- Démarrage ---------- */
+  // pré-calcul des tuiles détaillées pendant les temps morts (pas d'à-coup au premier zoom)
+  setTimeout(() => {
+    const jobs = [() => landTiles(MID), () => landTiles(HI), ...[MID, HI].flatMap(G => visitedGeo().map(c => () => countryTiles(G, c)))];
+    const idle = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 60));
+    const step = d => { while (jobs.length && d.timeRemaining() > 4) jobs.shift()(); if (jobs.length) idle(step); };
+    idle(step);
+  }, 3000);
   state.mode = 'globe';
   applyTheme();
   renderSettings();
