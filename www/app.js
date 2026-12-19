@@ -249,7 +249,7 @@
     if (view === current) return;
     current = view;
     $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
-    $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === view));
+    $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
     if (view === 'flags') buildFlags();
     if (view === 'passport') { mini.init(); renderPassport(); }
     syncMode();
@@ -264,6 +264,8 @@
     if (onMap && state.mode === 'plan') plan.init();
   }
   $$('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  const segSync = seg => { const bs = [...seg.querySelectorAll('button')], i = bs.findIndex(b => b.classList.contains('active')); seg.style.setProperty('--n', bs.length); seg.style.setProperty('--i', Math.max(0, i)); seg.classList.toggle('has-on', i >= 0); };
+  $$('.seg').forEach(seg => { segSync(seg); new MutationObserver(() => segSync(seg)).observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => show(b.dataset.goto)));
   $('[data-goto-plan]').addEventListener('click', () => { state.mode = 'plan'; save(); show('map'); syncMode(); });
   $('#mode').addEventListener('click', e => {
@@ -806,10 +808,19 @@
     if (!b) return;
     state.unit = b.dataset.unit; save(); renderPassport();
   });
+  function countUp(el, to, tail) {
+    const from = +el.dataset.v || 0; el.dataset.v = to;
+    if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.innerHTML = to + tail; return; }
+    const t0 = performance.now(), D = 700;
+    const step = t => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); el.innerHTML = Math.round(from + (to - from) * e) + tail; if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
   function renderPassport() {
     const list = visitedList(), n = list.length, pct = Math.round(n / TOTAL * 100);
-    $('#big-num').innerHTML = state.unit === 'pct' ? `${pct}<small>%</small>` : `${n}<small>/ ${TOTAL}</small>`;
-    $('#big-bar').style.width = Math.max(pct, n ? 2 : 0) + '%';
+    countUp($('#big-num'), state.unit === 'pct' ? pct : n, state.unit === 'pct' ? '<small>%</small>' : `<small>/ ${TOTAL}</small>`);
+    const ex = n / TOTAL * 100;
+    $('#ring-pct').textContent = (ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' %';
+    requestAnimationFrame(() => { $('#ring-f').style.strokeDashoffset = 100 - Math.max(ex, n ? 1.5 : 0); });
     $$('#unit button').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
     const per = {}, tot = {};
     COUNTRIES.forEach(c => { tot[c.k] = (tot[c.k] || 0) + 1; if (isVisited(c.c)) per[c.k] = (per[c.k] || 0) + 1; });
@@ -842,7 +853,7 @@
     if (!worldArea) GEO.forEach((g, code) => { worldArea += areaOf(code); });
     const codes = Object.keys(state.visited).filter(c => GEO.has(c));
     const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
-    $('#st-area').textContent = (area < 10 ? area.toFixed(1) : Math.round(area)) + ' %';
+    $('#st-area').textContent = (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %';
     const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
     const ncc = Object.keys(state.cities).filter(c => state.cities[c].length).length;
     $('#st-cities').textContent = nc;
@@ -927,7 +938,7 @@
     if (!worldArea) renderStats();
     const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
     const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
-    const boxes = [['CONTINENTS', `${Object.keys(per).length}/6`], ['VILLES', String(nc)], ['SURFACE', (area < 10 ? area.toFixed(1) : Math.round(area)) + ' %']];
+    const boxes = [['CONTINENTS', `${Object.keys(per).length}/6`], ['VILLES', String(nc)], ['SURFACE', (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %']];
     boxes.forEach(([label, val], k) => {
       const bw = 300, gap = 30, bx = (W - (bw * 3 + gap * 2)) / 2 + k * (bw + gap), by = 1190;
       ctx.fillStyle = '#121212'; roundRect(ctx, bx, by, bw, 170, 32); ctx.fill();
