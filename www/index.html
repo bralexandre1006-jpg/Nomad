@@ -25,11 +25,10 @@
         <button class="round-btn" id="recenter" aria-label="Recentrer">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
         </button>
-        <div class="seg" id="mode">
+        <div class="seg" id="mode" hidden>
           <button class="active" data-mode="globe">Globe</button>
           <button data-mode="plan">Plan</button>
         </div>
-        <span class="round-spacer"></span>
       </div>
     </section>
 
@@ -81,10 +80,8 @@
         <div class="card" id="by-continent"></div>
 
         <h3 class="section">Prochaines destinations<span id="wish-count"></span></h3>
-        <div class="card list-card" id="wish-list"></div>
+        <div class="wish-row" id="wish-list"></div>
 
-        <h3 class="section">Derniers pays débloqués</h3>
-        <div class="card list-card" id="recent"></div>
       </div>
     </section>
 

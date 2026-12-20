@@ -99,10 +99,10 @@
   function clipRect(poly, x0, y0, x1, y1) {
     const rings = []; let ring = null;
     const sink = {
-      point(x, y) { ring.push([x, y]); }, lineStart() { ring = []; }, lineEnd() { if (ring.length > 3) rings.push(ring); },
+      point(x, y) { ring.push([x, -y]); }, lineStart() { ring = []; }, lineEnd() { if (ring.length > 3) rings.push(ring); },
       polygonStart() {}, polygonEnd() {}, sphere() {},
     };
-    d3.geoStream({ type: 'Polygon', coordinates: poly }, d3.geoIdentity().clipExtent([[x0, y0], [x1, y1]]).stream(sink));
+    d3.geoStream({ type: 'Polygon', coordinates: poly }, d3.geoIdentity().reflectY(true).clipExtent([[x0, -y1], [x1, -y0]]).stream(sink));
     rings.forEach(r => { const a = r[0], b = r[r.length - 1]; if (a[0] !== b[0] || a[1] !== b[1]) r.push(a.slice()); });
     const outer = [], holes = [];
     rings.forEach(r => (d3.geoArea({ type: 'Polygon', coordinates: [r] }) > 2 * Math.PI ? holes : outer).push(r));
@@ -117,6 +117,16 @@
     (geom.type === 'MultiPolygon' ? geom.coordinates : [geom.coordinates]).forEach(poly => {
       let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
       poly[0].forEach(([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; });
+      if (x1 - x0 > 180) {
+        // polygone à cheval sur l'antiméridien : longitudes ramenées dans une plage continue
+        const pg = { type: 'Polygon', coordinates: poly };
+        if (d3.geoContains(pg, [0, 90]) || d3.geoContains(pg, [0, -90])) { out.push({ g: pg, ...capOf(pg) }); return; }
+        const bins = new Uint8Array(360); poly[0].forEach(([x]) => { bins[Math.min(359, Math.floor(x + 180))] = 1; });
+        let best = 0, cut = 0;
+        for (let i = 0, run = 0; i < 720; i++) { if (bins[i % 360]) run = 0; else if (++run > best) { best = run; cut = (i - run / 2) % 360 - 180; } }
+        poly = poly.map(r => r.map(([x, y]) => [x < cut ? x + 360 : x, y]));
+        x0 = 360; x1 = 0; poly[0].forEach(([x]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; });
+      }
       if (x1 - x0 <= TILE * 1.5 && y1 - y0 <= TILE * 1.5) { const g = { type: 'Polygon', coordinates: poly }; out.push({ g, ...capOf(g) }); return; }
       for (let gx = Math.floor(x0 / TILE) * TILE; gx < x1; gx += TILE)
         for (let gy = Math.floor(y0 / TILE) * TILE; gy < y1; gy += TILE)
@@ -267,7 +277,7 @@
   const segSync = seg => { const bs = [...seg.querySelectorAll('button')], i = bs.findIndex(b => b.classList.contains('active')); seg.style.setProperty('--n', bs.length); seg.style.setProperty('--i', Math.max(0, i)); seg.classList.toggle('has-on', i >= 0); };
   $$('.seg').forEach(seg => { segSync(seg); new MutationObserver(() => segSync(seg)).observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => show(b.dataset.goto)));
-  $('[data-goto-plan]').addEventListener('click', () => { state.mode = 'plan'; save(); show('map'); syncMode(); });
+  $('[data-goto-plan]').addEventListener('click', () => { state.mode = 'globe'; show('map'); syncMode(); });
   $('#mode').addEventListener('click', e => {
     const b = e.target.closest('[data-mode]');
     if (!b || b.dataset.mode === state.mode) return;
@@ -829,10 +839,6 @@
       const v = per[k] || 0, p = Math.round(v / tot[k] * 100);
       return `<div class="cont-row"><div>${CONT[k]}<span>${state.unit === 'pct' ? p + ' %' : `${v} / ${tot[k]}`}</span></div><div class="bar"><i style="width:${p}%"></i></div></div>`;
     }).join('');
-    const recent = list.sort((a, b) => state.visited[b] - state.visited[a]).slice(0, 6);
-    $('#recent').innerHTML = recent.length
-      ? recent.map(c => `<button data-open="${c}"><img src="${flagSrc(c)}" alt=""><span>${byCode.get(c).name}</span>${state.years[c] ? `<em>${state.years[c]}</em>` : '<i class="dot"></i>'}</button>`).join('')
-      : '<div class="empty">Aucun pays pour l\'instant. Touchez un pays sur la carte pour commencer.</div>';
     const photos = Object.values(photoCounts).reduce((s, v) => s + v, 0);
     const albums = Object.values(photoCounts).filter(v => v > 0).length;
     $('#st-photos').textContent = photos;
@@ -896,73 +902,94 @@
   /* ---------- Carte à partager ---------- */
   const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
   async function makeShareCard() {
-    const W = 1080, H = 1920;
+    const W = 1080, H = 1920, M = 90, acc = colors.accent;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
-    const list = visitedList(), n = list.length, pct = Math.round(n / TOTAL * 100);
+    const list = visitedList(), n = list.length, ex = n / TOTAL * 100;
     const font = (w, px) => `${w} ${px}px Outfit, system-ui, sans-serif`;
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    for (let k = 0; k < 160; k++) {
-      ctx.globalAlpha = 0.15 + Math.random() * 0.55;
-      ctx.beginPath(); ctx.arc(Math.random() * W, Math.random() * H, 0.6 + Math.random() * 1.8, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff'; ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#8A8A8A'; ctx.font = font(600, 30);
-    ctx.fillText('M O N   P A S S E P O R T', W / 2, 150);
-    ctx.fillStyle = '#fff'; ctx.font = font(700, 280);
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#0B0B0D'); bg.addColorStop(1, '#000');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const glow = ctx.createRadialGradient(W * 0.85, 120, 0, W * 0.85, 120, 900);
+    const ga = d3.color(acc) || d3.color('#2EBD59'); ga.opacity = 0.22; glow.addColorStop(0, ga + ''); ga.opacity = 0; glow.addColorStop(1, ga + '');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+
+    // en-tête
+    const trips = datedTrips().map(t => t.y);
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 64); ctx.fillText('Mon tour du monde', M, 190);
+    ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 34);
+    ctx.fillText(trips.length ? `${Math.min(...trips)} — ${Math.max(...trips)} · ${trips.length} voyage${trips.length > 1 ? 's' : ''}` : 'Mon passeport Nomad', M, 246);
+
+    // chiffre + anneau
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 300);
+    ctx.letterSpacing = '-12px';
     const nw = ctx.measureText(String(n)).width;
-    ctx.font = font(400, 96);
-    const tw = ctx.measureText(` / ${TOTAL}`).width;
-    const x0 = W / 2 - (nw + tw) / 2;
-    ctx.textAlign = 'left';
-    ctx.font = font(700, 280); ctx.fillText(String(n), x0, 430);
-    ctx.fillStyle = '#7A7A7A'; ctx.font = font(400, 96); ctx.fillText(` / ${TOTAL}`, x0 + nw, 430);
+    ctx.fillText(String(n), M - 8, 590);
+    ctx.letterSpacing = '0px';
+    ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 72); ctx.fillText(`/ ${TOTAL}`, M + nw + 10, 590);
+    ctx.fillStyle = '#C7C7CC'; ctx.font = font(500, 40); ctx.fillText('pays visités', M, 660);
+    const rx = W - M - 130, ry = 470, rr = 118;
+    ctx.lineCap = 'round'; ctx.lineWidth = 26;
+    ctx.strokeStyle = '#1D1D20'; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = acc; ctx.beginPath(); ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(ex, n ? 1.5 : 0) / 100); ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#BDBDBD'; ctx.font = font(500, 40);
-    ctx.fillText(`pays visités · ${pct} % des pays du monde`, W / 2, 500);
-    ctx.fillStyle = '#1E1E1E'; ctx.fillRect(W / 2 - 160, 540, 320, 8);
-    ctx.fillStyle = colors.accent; ctx.fillRect(W / 2 - 160, 540, 320 * Math.max(pct, n ? 2 : 0) / 100, 8);
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 54); ctx.fillText((ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' %', rx, ry + 12);
+    ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 26); ctx.fillText('du monde', rx, ry + 52);
 
-    const proj = d3.geoNaturalEarth1().fitExtent([[60, 610], [W - 60, 1130]], { type: 'MultiPoint', coordinates: [[-168, -56], [180, 82], [-180, 82]] });
+    // carte
+    const my = 730, mh = 500;
+    ctx.save(); roundRect(ctx, M - 20, my, W - 2 * M + 40, mh, 48); ctx.clip();
+    ctx.fillStyle = '#111113'; ctx.fillRect(0, my, W, mh);
+    const proj = d3.geoNaturalEarth1().fitExtent([[M + 10, my + 30], [W - M - 10, my + mh - 30]], { type: 'MultiPoint', coordinates: [[-168, -56], [180, 82], [-180, 82]] });
     const path = d3.geoPath(proj, ctx);
-    ctx.beginPath(); path(HI.land); ctx.fillStyle = '#2E2E2E'; ctx.fill();
-    ctx.beginPath(); visitedGeo().forEach(c => (HI.byC.get(c) || []).forEach(f => path(f))); ctx.fillStyle = colors.accent; ctx.fill();
-    ctx.beginPath(); path(HI.borders); ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1; ctx.stroke();
-    SMALL.forEach(c => { if (!isVisited(c)) return; const q = proj(GEO.get(c).center); ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fillStyle = colors.accent; ctx.fill(); });
+    ctx.beginPath(); path(HI.land); ctx.fillStyle = '#2C2C30'; ctx.fill();
+    ctx.beginPath(); visitedGeo().forEach(c => (HI.byC.get(c) || []).forEach(f => path(f))); ctx.fillStyle = acc; ctx.fill();
+    ctx.beginPath(); path(HI.borders); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1; ctx.stroke();
+    SMALL.forEach(c => { if (!isVisited(c)) return; const q = proj(GEO.get(c).center); ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fillStyle = acc; ctx.fill(); });
+    ctx.restore();
 
+    // chiffres
     const per = {};
     COUNTRIES.forEach(c => { if (isVisited(c.c)) per[c.k] = 1; });
     const codes = Object.keys(state.visited).filter(c => GEO.has(c));
     if (!worldArea) renderStats();
     const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
     const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
-    const boxes = [['CONTINENTS', `${Object.keys(per).length}/6`], ['VILLES', String(nc)], ['SURFACE', (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %']];
-    boxes.forEach(([label, val], k) => {
-      const bw = 300, gap = 30, bx = (W - (bw * 3 + gap * 2)) / 2 + k * (bw + gap), by = 1190;
-      ctx.fillStyle = '#121212'; roundRect(ctx, bx, by, bw, 170, 32); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = '#8A8A8A'; ctx.font = font(600, 26); ctx.fillText(label, bx + bw / 2, by + 58);
-      ctx.fillStyle = '#fff'; ctx.font = font(700, 64); ctx.fillText(val, bx + bw / 2, by + 135);
+    const cols = [['Continents', `${Object.keys(per).length}`, 'sur 6'], ['Villes', String(nc), 'visitées'], ['Surface', (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %', 'des terres']];
+    const cw = (W - 2 * M) / 3;
+    ctx.textAlign = 'left';
+    cols.forEach(([label, val, sub], k) => {
+      const x = M + k * cw + (k ? 36 : 0), y = 1330;
+      if (k) { ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(M + k * cw, y - 10, 2, 170); }
+      ctx.fillStyle = '#fff'; ctx.font = font(800, 76); ctx.fillText(val, x, y + 66);
+      ctx.fillStyle = '#fff'; ctx.font = font(600, 32); ctx.fillText(label, x, y + 118);
+      ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 28); ctx.fillText(sub, x, y + 156);
     });
 
-    const flags = list.sort((a, b) => state.visited[a] - state.visited[b]).slice(0, 24);
-    const fw = 112, fh = 84, fg = 18, cols = Math.min(6, Math.max(1, flags.length));
-    const imgs = await Promise.all(flags.map(c => loadImg(flagSrc(c))));
-    imgs.forEach((img, k) => {
-      const row = Math.floor(k / 6), col = k % 6;
-      const inRow = Math.min(6, flags.length - row * 6);
-      const fx = (W - (inRow * fw + (inRow - 1) * fg)) / 2 + col * (fw + fg), fy = 1420 + row * (fh + fg);
-      ctx.save(); roundRect(ctx, fx, fy, fw, fh, 12); ctx.clip();
-      if (img) ctx.drawImage(img, fx, fy, fw, fh); else { ctx.fillStyle = '#222'; ctx.fillRect(fx, fy, fw, fh); }
+    // drapeaux
+    const flags = list.sort((a, b) => state.visited[a] - state.visited[b]);
+    const show = flags.slice(0, flags.length > 8 ? 7 : 8), fs = 92, fg = 18;
+    const imgs = await Promise.all(show.map(c => loadImg(flagSrc(c))));
+    const fy = 1590;
+    let fx = M;
+    imgs.forEach(img => {
+      ctx.save(); ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, Math.PI * 2); ctx.clip();
+      if (img) { const sw = img.width * (fs / img.height); ctx.drawImage(img, fx + fs / 2 - sw / 2, fy, sw, fs); } else { ctx.fillStyle = '#222'; ctx.fillRect(fx, fy, fs, fs); }
       ctx.restore();
-      ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2; roundRect(ctx, fx, fy, fw, fh, 12); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2 - 1, 0, Math.PI * 2); ctx.stroke();
+      fx += fs + fg;
     });
-    if (!flags.length) { ctx.fillStyle = '#6B6B6B'; ctx.font = font(500, 34); ctx.fillText('Mon tour du monde commence ici', W / 2, 1500); }
-    if (n > 24) { ctx.fillStyle = '#8A8A8A'; ctx.font = font(600, 30); ctx.fillText(`+ ${n - 24} autres pays`, W / 2, 1420 + 4 * (fh + fg) + 20); }
-    ctx.fillStyle = '#EDEDED'; ctx.font = font(600, 44);
-    ctx.fillText('N O M A D', W / 2, H - 90);
+    if (flags.length > show.length) {
+      ctx.fillStyle = '#1D1D20'; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = font(700, 32); ctx.textAlign = 'center'; ctx.fillText(`+${flags.length - show.length}`, fx + fs / 2, fy + fs / 2 + 11); ctx.textAlign = 'left';
+    }
+    if (!flags.length) { ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 34); ctx.fillText('Mon tour du monde commence ici', M, fy + 56); }
+
+    // pied
+    ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(M + 12, H - 112, 12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 40); ctx.fillText('Nomad', M + 38, H - 98);
+    ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 30); ctx.textAlign = 'right'; ctx.fillText('Mon passeport de voyage', W - M, H - 100);
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
   $('#share').onclick = async () => {
@@ -984,13 +1011,16 @@
       if (!/cancel/i.test(String(e && e.message))) toast('Partage impossible');
     } finally { btn.disabled = false; }
   };
-  $('#recent').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
+  const km = c => {
+    const h = state.home && GEO.get(state.home), g = GEO.get(c);
+    return h && g && c !== state.home ? `à ${Math.round(d3.geoDistance(h.center, g.center) * 6371).toLocaleString('fr-FR')} km` : 'En projet';
+  };
   function renderWish() {
     const list = Object.keys(state.wish).filter(known).sort((a, b) => info(a).name.localeCompare(info(b).name, 'fr'));
     $('#wish-count').textContent = list.length ? ` · ${list.length}` : '';
     $('#wish-list').innerHTML = list.length
-      ? list.map(c => `<button data-open="${c}"><img src="${flagSrc(c)}" alt=""><span>${esc(info(c).name)}</span><i class="dot wish"></i></button>`).join('')
-      : '<div class="empty">Touche ✈ sur la fiche d\'un pays pour préparer tes prochains voyages.</div>';
+      ? list.map((c, i) => `<button class="wcard" data-open="${c}" style="--i:${i}"><img src="${flagSrc(c)}" alt="" loading="lazy"><span>${esc(info(c).name)}</span><small>${km(c)}</small></button>`).join('')
+      : '<div class="wish-empty"><b>Où aller ensuite ?</b><small>Touche ✈ sur la fiche d\'un pays pour l\'ajouter ici.</small></div>';
   }
   $('#wish-list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
   function toggleWish(code) {
@@ -3080,7 +3110,7 @@
           if (p) {
             ctx.globalAlpha = 1 - o.ring;
             ctx.beginPath(); ctx.arc(p[0], p[1], 4 + o.ring * R * 0.45, 0, 7);
-            ctx.strokeStyle = colors.accent; ctx.lineWidth = 3 * (1 - o.ring) + 0.5; ctx.stroke();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 * (1 - o.ring) + 0.5; ctx.stroke();
           }
         }
         ctx.restore();
@@ -3128,23 +3158,23 @@
           stars: d3.easeCubicIn(seg(k, 0, 0.4)),
           pa: -Math.PI * 0.85 + d3.easeSinInOut(seg(k, 0.16, 1)) * Math.PI * 2.3,
           plane: seg(k, 0.16, 0.26) * (1 - seg(k, 0.88, 1)),
-          hl: d3.easeCubicOut(seg(k, 0.64, 0.82)), ring: seg(k, 0.66, 0.94),
+          hl: 0, ring: seg(k, 0.66, 0.94),
         });
       });
-      await run(450, () => draw({ f: 1, sx: 1, sy: 1, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 1 }));
+      await run(450, () => draw({ f: 1, sx: 1, sy: 1, rot: target, stars: 1, pa: 0, plane: 0, hl: 0, ring: 1 }));
       nm.classList.add('out');
       // zoom marqué sur le pays d'origine
       const mn = Math.min(W, H), ang = Math.sqrt(Math.max(geo.area, 2e-6) / Math.PI);
-      const zApp = Math.max(2.5, Math.min(36, (0.22 * mn / ang) / globe.base()));
+      const zApp = Math.max(2.5, Math.min(36, (0.16 * mn / ang) / globe.base()));
       const fEnd = Math.max(2, (zApp * globe.base()) / (0.25 * mn));
       const toClose = d3.interpolate(target, close);
       await run(300, k => {
         const q = d3.easeSinInOut(k);
-        draw({ f: 1 - 0.07 * q, sx: 1 + 0.04 * q, sy: 1 - 0.04 * q, rot: target, stars: 1, pa: 0, plane: 0, hl: 1, ring: 0 });
+        draw({ f: 1 - 0.07 * q, sx: 1 + 0.04 * q, sy: 1 - 0.04 * q, rot: target, stars: 1, pa: 0, plane: 0, hl: 0, ring: 0 });
       });
       await run(1300, k => {
         const q = d3.easeCubicInOut(k);
-        draw({ f: 0.93 * Math.pow(fEnd / 0.93, q), sx: 1, sy: 1, rot: toClose(d3.easeCubicOut(k)), stars: 1 - q, pa: 0, plane: 0, hl: 1, ring: 0 });
+        draw({ f: 0.93 * Math.pow(fEnd / 0.93, q), sx: 1, sy: 1, rot: toClose(d3.easeCubicOut(k)), stars: 1 - q, pa: 0, plane: 0, hl: 0, ring: 0 });
       });
       // même cadrage sur la vraie carte, fondu enchaîné puis léger recul
       globe.lookAt(code, zApp);
@@ -3153,7 +3183,6 @@
       await run(550, k => { el.style.opacity = String(1 - d3.easeSinInOut(k)); });
       el.classList.remove('show');
       el.style.opacity = '';
-      globe.zoomTo(Math.max(geo.small ? 2.2 : 1, zApp * 0.45), 1400);
       await wait(0);
     }
     el.addEventListener('click', () => { skip = true; });

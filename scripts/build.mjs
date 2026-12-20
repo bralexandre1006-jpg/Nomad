@@ -117,7 +117,8 @@ const SUBS = [
   ['FI-AX', 'FI', 'Åland', { id: '248', f: 'ax' }],
   ['NZ-CK', 'NZ', 'Îles Cook', { id: '184', f: 'ck' }],
   ['NZ-NU', 'NZ', 'Niue', { id: '570', f: 'nu' }],
-  ['AU-NF', 'AU', 'Île Norfolk', { id: '574', f: 'nf' }]
+  ['AU-NF', 'AU', 'Île Norfolk', { id: '574', f: 'nf' }],
+  ['MA-EH', 'MA', 'Sahara occidental', { id: '732', f: 'eh' }]
 ].map(([c, p, name, o]) => {
   if (!SOVEREIGN.includes(p)) throw new Error('Parent inconnu: ' + c);
   const extra = o.f && path.join(root, `scripts/flags-extra/${o.f}.svg`);
