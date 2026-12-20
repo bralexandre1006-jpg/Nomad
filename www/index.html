@@ -90,6 +90,11 @@
       <header class="topbar">
         <div><h1>Drapeaux</h1></div>
         <span class="chip-count"><b data-n></b>/<i data-total></i></span>
+        <div class="fsearch" id="fsearch">
+          <button class="fs-btn" id="fs-btn" aria-label="Rechercher un drapeau"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+          <input id="fs-input" type="search" placeholder="Rechercher un drapeau" autocomplete="off">
+          <button class="fs-x" id="fs-x" aria-label="Fermer la recherche"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
       </header>
       <div class="filters" data-filter-group="flags">
         <button class="pill active" data-filter="all">Tous</button>
@@ -148,7 +153,7 @@
           <button class="row" id="export"><span>Exporter</span><span class="hint">JSON</span></button>
           <button class="row" id="import"><span>Importer</span><span class="hint">JSON</span></button>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
-          <button class="row danger" id="reset">Réinitialiser les pays visités</button>
+          <button class="row danger hold" id="reset"><i class="hold-fill"></i><span>Maintenir pour réinitialiser les pays visités</span></button>
         </div>
         <p class="foot">Tes données restent sur ce téléphone, et dans ton Google Drive si la sauvegarde est activée.</p>
       </div>
@@ -230,7 +235,7 @@
       <div id="pv-strip"></div>
       <div class="pv-tools">
         <button id="pv-share" aria-label="Partager"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 10H5v10h14V10h-1"/></svg></button>
-        <button id="pv-fav" aria-label="Favori"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg></button>
+        <button id="pv-fav" aria-label="Favori"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg><span class="heart-fill"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5C19 15.6 12 20 12 20z"/></svg></span></button>
         <button id="pv-story" aria-label="Lire en story"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></svg></button>
         <button id="pv-delete" aria-label="Supprimer"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
       </div>

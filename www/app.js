@@ -219,8 +219,13 @@
   }
 
   let confirmResolve = null;
+  let lastTap = null;
+  document.addEventListener('pointerdown', e => { lastTap = [e.clientX, e.clientY, performance.now()]; }, true);
   function ask(text, yes = 'Confirmer', info = false) {
     $('#confirm-text').textContent = text;
+    const box = $('.confirm-box'), r = box.getBoundingClientRect();
+    box.style.transformOrigin = lastTap && performance.now() - lastTap[2] < 1500
+      ? `${Math.round(lastTap[0] - r.left)}px ${Math.round(lastTap[1] - r.top)}px` : '50% 50%';
     $('#confirm-yes').textContent = yes;
     $('#confirm-no').hidden = info;
     $('#confirm-yes').classList.toggle('danger', !info);
@@ -231,6 +236,19 @@
   $('#confirm-yes').onclick = () => closeConfirm(true);
   $('#confirm-no').onclick = () => closeConfirm(false);
   $('#confirm').onclick = e => e.target.id === 'confirm' && closeConfirm(false);
+  function holdToConfirm(btn, ms, fn) {
+    let t = 0;
+    const stop = () => { clearTimeout(t); btn.classList.remove('holding'); };
+    btn.addEventListener('pointerdown', () => {
+      btn.style.setProperty('--hold', ms + 'ms'); btn.classList.add('holding');
+      if (navigator.vibrate) navigator.vibrate(8);
+      t = setTimeout(() => { btn.classList.remove('holding'); btn.classList.add('held'); if (navigator.vibrate) navigator.vibrate([12, 40, 24]); fn(); setTimeout(() => btn.classList.remove('held'), 900); }, ms);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  // 5. chargement qui passe le relais : les images apparaissent en douceur une fois chargées
+  document.addEventListener('load', e => { const t = e.target; if (t.tagName === 'IMG') t.classList.add('ld'); }, true);
 
   function setVisited(code, on, year) {
     const c = info(code);
@@ -994,9 +1012,13 @@
   }
   $('#share').onclick = async () => {
     const btn = $('#share');
+    if (btn.disabled) return;
     btn.disabled = true;
+    btn.classList.add('busy');
     try {
-      const blob = await makeShareCard();
+      const [blob] = await Promise.all([new Promise(r => setTimeout(r, 60)).then(makeShareCard), new Promise(r => setTimeout(r, 900))]);
+      btn.classList.add('done');
+      await new Promise(r => setTimeout(r, 500));
       const name = 'nomad-passeport.png';
       if (NATIVE_FS && Plugins.Share) {
         await FSP.writeFile({ path: name, data: await blobToB64(blob), directory: 'CACHE' });
@@ -1009,7 +1031,7 @@
       }
     } catch (e) {
       if (!/cancel/i.test(String(e && e.message))) toast('Partage impossible');
-    } finally { btn.disabled = false; }
+    } finally { btn.disabled = false; setTimeout(() => btn.classList.remove('busy', 'done'), 300); }
   };
   const km = c => {
     const h = state.home && GEO.get(state.home), g = GEO.get(c);
@@ -1022,6 +1044,21 @@
       ? list.map((c, i) => `<button class="wcard" data-open="${c}" style="--i:${i}"><img src="${flagSrc(c)}" alt="" loading="lazy"><span>${esc(info(c).name)}</span><small>${km(c)}</small></button>`).join('')
       : '<div class="wish-empty"><b>Où aller ensuite ?</b><small>Touche ✈ sur la fiche d\'un pays pour l\'ajouter ici.</small></div>';
   }
+  (() => {
+    const row = $('#wish-list');
+    let lx = 0, lt = 0, tilt = 0, raf = 0;
+    const tick = () => {
+      tilt *= 0.86;
+      row.style.setProperty('--tilt', tilt.toFixed(2) + 'deg');
+      raf = Math.abs(tilt) > 0.05 ? requestAnimationFrame(tick) : (row.style.setProperty('--tilt', '0deg'), 0);
+    };
+    row.addEventListener('scroll', () => {
+      const now = performance.now(), dt = Math.max(8, now - lt), v = (row.scrollLeft - lx) / dt;
+      lx = row.scrollLeft; lt = now;
+      if (dt < 100) tilt = Math.max(-7, Math.min(7, tilt * 0.5 - v * 2.6));
+      if (!raf) raf = requestAnimationFrame(tick);
+    }, { passive: true });
+  })();
   $('#wish-list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
   function toggleWish(code) {
     if (isWish(code)) { delete state.wish[code]; toast(`Plus en projet : ${info(code).name}`); }
@@ -1070,6 +1107,10 @@
     });
     applyFlagFilter();
   }
+  const fsNorm = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  $('#fs-btn').onclick = () => { $('#fsearch').classList.add('open'); setTimeout(() => $('#fs-input').focus(), 260); };
+  $('#fs-x').onclick = () => { $('#fs-input').value = ''; $('#fsearch').classList.remove('open'); $('#fs-input').blur(); applyFlagFilter(); };
+  $('#fs-input').addEventListener('input', () => applyFlagFilter());
   function applyFlagFilter() {
     if (!flagsBuilt) return;
     $$('#flag-grid .flag').forEach(el => {
@@ -1081,6 +1122,8 @@
         el.hidden = !(f === 'all' || (f === 'visited' && any) || (f === 'todo' && !any) || (f === 'wish' && m.some(isWish)));
       } else el.hidden = !passes(el.dataset.c, filters.flags);
     });
+    const q = fsNorm($('#fs-input').value);
+    if (q) $$('#flag-grid .flag').forEach(el => { if (!el.hidden && !fsNorm(el.textContent).includes(q)) el.hidden = true; });
     const sec = $('#flag-sec');
     if (sec) sec.hidden = !$$('#flag-grid .flag').some(el => (el.dataset.g || SUBMAP.has(el.dataset.c)) && !el.hidden);
   }
@@ -2385,15 +2428,14 @@
     state.theme = b.dataset.theme; save(); applyTheme(); renderSettings();
   });
   $('#autorotate').addEventListener('change', e => { state.autoRotate = e.target.checked; save(); });
-  $('#reset').onclick = async () => {
-    if (!await ask('Retirer tous les pays visités ? Vos photos sont conservées.', 'Réinitialiser')) return;
+  holdToConfirm($('#reset'), 1400, () => {
     const codes = Object.keys(state.visited);
     state.visited = {};
     save();
     renderCounters();
     codes.forEach(updateVisitedUI);
     toast('Pays visités réinitialisés');
-  };
+  });
 
   /* ---------- Export / import JSON ---------- */
   const toDataURL = blob => new Promise((res, rej) => {
