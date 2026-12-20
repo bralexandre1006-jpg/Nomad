@@ -1334,3 +1334,84 @@ button.row:active { background: var(--surface-2); }
 #pv-fav.on { animation: beat .45s var(--spring) .55s; }
 @keyframes beat { 40% { transform: scale(1.25); } }
 #sheet .wish-btn.on svg { animation: beat .45s var(--spring); }
+
+/* ==========================================================================
+   Menus animés
+   ========================================================================== */
+@keyframes popIn { from { opacity: 0; transform: scale(.92); } }
+@keyframes slideUp { from { opacity: 0; transform: translateY(18px); } }
+@keyframes drawCheck { from { stroke-dashoffset: 24; } }
+
+/* fiche pays : contenu en cascade */
+#sheet.show > .sheet-head, #sheet.show > .sheet-full, #sheet.show > .sec, #sheet.show > .sheet-expand { animation: slideUp .5s var(--out) both; }
+#sheet.show > .sheet-head { animation-delay: .06s; }
+#sheet.show > .sheet-full { animation-delay: .11s; }
+#sheet.show > .sec { animation-delay: .16s; }
+#sheet.show > .sec + .sec { animation-delay: .21s; }
+#sheet.show > .sheet-expand { animation-delay: .26s; }
+#sheet.show #sheet-flag { animation: popIn .55s var(--spring) .1s both; }
+#sheet .chip { animation: popIn .4s var(--spring) both; }
+#sheet .chip:nth-child(2) { animation-delay: .04s; } #sheet .chip:nth-child(3) { animation-delay: .08s; } #sheet .chip:nth-child(n+4) { animation-delay: .12s; }
+#sheet .hl { animation: popIn .45s var(--spring) both .2s; }
+#sheet .hl + .hl { animation-delay: .26s; } #sheet .hl + .hl + .hl { animation-delay: .32s; }
+
+/* bouton « visité » : coche qui se dessine + rebond */
+.visit-btn.pop { animation: beat .5s var(--spring); }
+.visit-btn.pop.on svg path { stroke-dasharray: 24; animation: drawCheck .45s var(--out) .08s both; stroke-width: 2.6; }
+.visit-btn.pop span { animation: slideUp .35s var(--out) both; }
+
+/* recherche : liste qui arrive en cascade, re-jouée à chaque filtre */
+#finder.show .country-list li:not([hidden]) { animation: slideUp .38s var(--out) both; }
+#finder.show .country-list li:nth-child(2) { animation-delay: .02s; } #finder.show .country-list li:nth-child(3) { animation-delay: .04s; }
+#finder.show .country-list li:nth-child(4) { animation-delay: .06s; } #finder.show .country-list li:nth-child(5) { animation-delay: .08s; }
+#finder.show .country-list li:nth-child(6) { animation-delay: .1s; } #finder.show .country-list li:nth-child(n+7) { animation-delay: .12s; }
+#finder .finder-top .search { transform-origin: left center; }
+#finder.show .finder-top .search { animation: searchGrow .5s var(--spring) both; }
+@keyframes searchGrow { from { transform: scaleX(.6); opacity: 0; } }
+.check.on svg path { stroke-dasharray: 24; animation: drawCheck .35s var(--out) both; }
+.check.on { animation: beat .4s var(--spring); }
+
+/* drapeaux : réapparition douce quand le filtre change */
+.flag:not([hidden]) { animation: popIn .4s var(--out) both; }
+
+/* onglets : petit saut de l'icône active */
+.tab.active i { animation: tabHop .5s var(--spring); }
+@keyframes tabHop { 30% { transform: translateY(-4px) scale(1.12); } 60% { transform: translateY(0) scale(.96); } }
+
+/* filtres en pilules */
+.pill.active { animation: beat .35s var(--spring); }
+
+/* toast : arrive avec un rebond */
+#toast { transform: translate(-50%, -20px) scale(.9); transition: opacity .25s, transform .45s var(--spring); }
+#toast.show { transform: translate(-50%, 0) scale(1); }
+
+/* panneaux du bas : glissement à ressort */
+.cp-panel { transition: transform .5s cubic-bezier(.22, 1, .36, 1) !important; }
+#years.show #step-year > *, #years.show #step-photos:not([hidden]) > * { animation: slideUp .45s var(--out) both; }
+#years.show #step-year > :nth-child(2) { animation-delay: .04s; } #years.show #step-year > :nth-child(3) { animation-delay: .08s; }
+#years.show #step-year > :nth-child(4) { animation-delay: .12s; } #years.show #step-year > :nth-child(5) { animation-delay: .16s; }
+.cp-presets button { transition: transform .3s var(--spring); }
+.cp-presets button:active { transform: scale(.85); }
+.cval i { transition: transform .35s var(--spring), background .3s; }
+.row:active .cval i { transform: scale(.8); }
+
+/* galerie : vignettes qui arrivent en cascade */
+#gallery.show .gal-item { animation: popIn .45s var(--out) both; }
+#gallery.show .gal-item:nth-child(2) { animation-delay: .03s; } #gallery.show .gal-item:nth-child(3) { animation-delay: .06s; }
+#gallery.show .gal-item:nth-child(4) { animation-delay: .09s; } #gallery.show .gal-item:nth-child(5) { animation-delay: .12s; }
+#gallery.show .gal-item:nth-child(n+6) { animation-delay: .15s; }
+.gal-item { transition: transform .2s var(--out); }
+.gal-item:active { transform: scale(.95); }
+
+/* boutons ronds / icônes : appui élastique */
+.icon-btn, .round-btn, .tl-btn, .pv-back, .story-btn, .sec-add, .sec-del { transition: transform .3s var(--spring); }
+.icon-btn:active, .round-btn:active, .tl-btn:active, .pv-back:active, .story-btn:active, .sec-add:active, .sec-del:active { transform: scale(.86); }
+#wish-btn.on svg { animation: flyOff .6s var(--spring); }
+@keyframes flyOff { 35% { transform: translate(3px, -4px) rotate(-12deg) scale(1.15); } }
+
+/* onboarding */
+#onboard.show #onboard-list li:nth-child(-n+10) { animation: slideUp .4s var(--out) both; }
+#onboard.show #onboard-list li:nth-child(2) { animation-delay: .03s; } #onboard.show #onboard-list li:nth-child(3) { animation-delay: .06s; }
+#onboard.show #onboard-list li:nth-child(n+4) { animation-delay: .09s; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

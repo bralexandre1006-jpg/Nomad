@@ -128,9 +128,14 @@
         x0 = 360; x1 = 0; poly[0].forEach(([x]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; });
       }
       if (x1 - x0 <= TILE * 1.5 && y1 - y0 <= TILE * 1.5) { const g = { type: 'Polygon', coordinates: poly }; out.push({ g, ...capOf(g) }); return; }
+      // cases découpées à la demande : seules celles visibles à l'écran sont calculées
       for (let gx = Math.floor(x0 / TILE) * TILE; gx < x1; gx += TILE)
-        for (let gy = Math.floor(y0 / TILE) * TILE; gy < y1; gy += TILE)
-          clipRect(poly, gx, gy, gx + TILE, gy + TILE).forEach(g => out.push({ g, ...capOf(g) }));
+        for (let gy = Math.floor(y0 / TILE) * TILE; gy < y1; gy += TILE) {
+          const ya = Math.max(-90, gy), yb = Math.min(90, gy + TILE), c = [gx + TILE / 2, (ya + yb) / 2];
+          const r = Math.max(...[[gx, ya], [gx + TILE, ya], [gx, yb], [gx + TILE, yb], [gx + TILE / 2, ya], [gx + TILE / 2, yb]].map(q => d3.geoDistance(c, q))) + 0.002;
+          let gm = null;
+          out.push({ c, r, get g() { return gm || (gm = { type: 'MultiPolygon', coordinates: clipRect(poly, gx, gy, gx + TILE, gy + TILE).map(q => q.coordinates) }); } });
+        }
     });
     return out;
   }
@@ -382,7 +387,7 @@
     const g = { dirty: true, active: true, running: false, selected: null, dim: 0 };
     let W = 0, H = 0, dpr = 1, base = 1, zoom = 1;
     const rot = [-8, -38, 0];
-    let vel = [0, 0], lastInteract = 0, anim = null, hiPending = false, offY = 0, lod = 0;
+    let vel = [0, 0], lastInteract = 0, anim = null, hiPending = false, offY = 0, lod = 0, reveal = null;
 
     g.resize = () => {
       const r = canvas.getBoundingClientRect();
@@ -426,16 +431,38 @@
 
       ctx.beginPath(); path(grat); ctx.strokeStyle = colors.graticule; ctx.lineWidth = 0.7; ctx.stroke();
 
-      ctx.beginPath(); (lod ? landTiles(G) : G.landParts).forEach(o => seen(o) && path(o.g)); ctx.fillStyle = colors.land; ctx.fill();
+      // transition depuis l'animation de lancement : terres claires qui s'assombrissent, encre verte qui se répand depuis le pays d'origine
+      const rk = reveal ? Math.max(0, Math.min(1, (performance.now() - reveal.t0) / reveal.dur)) : 1;
+      const sg = (a, b) => Math.max(0, Math.min(1, (rk - a) / (b - a)));
+      ctx.beginPath(); (lod ? landTiles(G) : G.landParts).forEach(o => seen(o) && path(o.g));
+      ctx.fillStyle = rk < 1 ? d3.interpolateRgb(reveal.land, colors.land)(d3.easeCubicInOut(sg(0.2, 0.9))) : colors.land; ctx.fill();
       const wl = wishGeo();
       if (wl.length) {
         ctx.beginPath();
         wl.forEach(code => (lod ? countryTiles(G, code).map(o => [o, o.g]) : (G.byC.get(code) || []).map(f => [f._ci, f])).forEach(([o, g]) => seen(o) && path(g)));
+        ctx.globalAlpha = d3.easeCubicOut(sg(0.55, 1));
         ctx.fillStyle = colors.wish; ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      let ink = null;
+      if (rk < 1) {
+        const hp = proj(GEO.get(reveal.code).center) || [X, Y];
+        ink = [hp[0], hp[1], d3.easeCubicInOut(sg(0.05, 0.95)) * Math.hypot(W, H) * 1.1];
+        ctx.save(); ctx.beginPath(); ctx.arc(ink[0], ink[1], Math.max(0.1, ink[2]), 0, Math.PI * 2); ctx.clip();
       }
       ctx.beginPath();
       visitedGeo().forEach(code => (lod ? countryTiles(G, code).map(o => [o, o.g]) : (G.byC.get(code) || []).map(f => [f._ci, f])).forEach(([o, g]) => seen(o) && path(g)));
       ctx.fillStyle = colors.accent; ctx.fill();
+      if (ink) {
+        ctx.restore();
+        if (rk < 0.95) {
+          ctx.save(); ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.clip();
+          ctx.globalAlpha = 0.5 * (1 - sg(0.6, 0.95));
+          ctx.beginPath(); ctx.arc(ink[0], ink[1], Math.max(0.1, ink[2]), 0, Math.PI * 2);
+          ctx.strokeStyle = colors.accent; ctx.lineWidth = 3; ctx.stroke();
+          ctx.restore(); ctx.globalAlpha = 1;
+        }
+      }
       ctx.beginPath(); G.borderParts.forEach(o => seen(o) && path(o.g)); ctx.strokeStyle = colors.border; ctx.lineWidth = 0.9; ctx.lineJoin = 'round'; ctx.stroke();
 
       const c = proj.invert([X, Y]);
@@ -494,6 +521,7 @@
       const dt = prev ? Math.min(t - prev, 50) : 16;
       prev = t;
       let motion = false;
+      if (reveal) { g.dirty = motion = true; if (performance.now() - reveal.t0 > reveal.dur) reveal = null; }
       if (anim) {
         const k = Math.min(1, (performance.now() - anim.t0) / anim.dur);
         const e = (anim.ease || d3.easeCubicInOut)(k);
@@ -695,6 +723,7 @@
       zoom = z; anim = null; vel = [0, 0]; g.dirty = true;
     };
     g.hold = ms => { lastInteract = performance.now() + ms; };
+    g.reveal = (code, land, delay, dur) => { reveal = { code, land, t0: performance.now() + delay, dur }; g.dirty = true; g.start && g.start(); };
     g.reset = () => {
       anim = { t0: performance.now(), dur: 700, interp: d3.interpolate([rot[0], rot[1]], [rot[0], -20]), z0: zoom, z1: 1 };
     };
@@ -1416,6 +1445,8 @@
   $('#visit-btn').onclick = () => {
     if (navigator.vibrate) navigator.vibrate(12);
     toggleVisit(sheet.code);
+    const vb = $('#visit-btn'); vb.classList.remove('pop'); void vb.offsetWidth; vb.classList.add('pop');
+    clearTimeout(vb._t); vb._t = setTimeout(() => vb.classList.remove('pop'), 700);
   };
 
   (() => {
@@ -3116,7 +3147,7 @@
     }
     function draw(o) {
       if (el.clientWidth !== W || el.clientHeight !== H) size();
-      const X = W / 2, Y = H / 2 - 20, R = Math.min(W, H) * 0.25 * o.f;
+      const X = W / 2, Y = H / 2 - 20 + (o.dy || 0), R = Math.min(W, H) * 0.25 * o.f;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       stars.forEach(([sx, sy, sr, ph]) => {
@@ -3216,11 +3247,12 @@
       });
       await run(1300, k => {
         const q = d3.easeCubicInOut(k);
-        draw({ f: 0.93 * Math.pow(fEnd / 0.93, q), sx: 1, sy: 1, rot: toClose(d3.easeCubicOut(k)), stars: 1 - q, pa: 0, plane: 0, hl: 0, ring: 0 });
+        draw({ f: 0.93 * Math.pow(fEnd / 0.93, q), dy: 26 * q, sx: 1, sy: 1, rot: toClose(d3.easeCubicOut(k)), stars: 1 - q, pa: 0, plane: 0, hl: 0, ring: 0 });
       });
       // même cadrage sur la vraie carte, fondu enchaîné puis léger recul
       globe.lookAt(code, zApp);
-      globe.hold(4000);
+      globe.reveal(code, C.land, 380, 2000);
+      globe.hold(4500);
       document.body.classList.remove('intro');
       await run(550, k => { el.style.opacity = String(1 - d3.easeSinInOut(k)); });
       el.classList.remove('show');
