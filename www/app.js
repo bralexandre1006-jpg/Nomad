@@ -283,6 +283,7 @@
     current = view;
     $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
     $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
+    squash($('#tabbar'));
     if (view === 'flags') buildFlags();
     if (view === 'passport') { mini.init(); renderPassport(); }
     syncMode();
@@ -298,7 +299,26 @@
   }
   $$('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
   const segSync = seg => { const bs = [...seg.querySelectorAll('button')], i = bs.findIndex(b => b.classList.contains('active')); seg.style.setProperty('--n', bs.length); seg.style.setProperty('--i', Math.max(0, i)); seg.classList.toggle('has-on', i >= 0); };
-  $$('.seg').forEach(seg => { segSync(seg); new MutationObserver(() => segSync(seg)).observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+  const squash = el => { el.classList.toggle('mv', false); void el.offsetWidth; el.classList.add('mv'); clearTimeout(el._mv); el._mv = setTimeout(() => el.classList.toggle('mv', false), 500); };
+  $$('.seg').forEach(seg => {
+    segSync(seg);
+    new MutationObserver(() => { const old = seg.style.getPropertyValue('--i'); segSync(seg); if (seg.style.getPropertyValue('--i') !== old) squash(seg); })
+      .observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
+  // filtres : pastille qui glisse d'un filtre à l'autre et s'étire en chemin
+  $$('.filters').forEach(row => {
+    const ind = document.createElement('i'); ind.className = 'pill-ind'; row.prepend(ind); row.classList.add('has-ind');
+    let last = null;
+    const sync = () => {
+      const a = row.querySelector('.pill.active'); if (!a || !a.offsetWidth) return;
+      ind.style.width = a.offsetWidth + 'px'; ind.style.top = a.offsetTop + 'px'; ind.style.height = a.offsetHeight + 'px'; ind.style.transform = `translateX(${a.offsetLeft}px)`;
+      if (last && last !== a) squash(row);
+      last = a;
+    };
+    new MutationObserver(sync).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    new ResizeObserver(sync).observe(row);
+    requestAnimationFrame(sync);
+  });
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => show(b.dataset.goto)));
   $('[data-goto-plan]').addEventListener('click', () => { state.mode = 'globe'; show('map'); syncMode(); });
   $('#mode').addEventListener('click', e => {
@@ -549,12 +569,7 @@
         fade = null;
         if (g.dirty) { draw(true); hiPending = true; }
       } else if (hiPending && !g.dirty) {
-        // fondu doux entre la version allégée (en mouvement) et la version détaillée
-        const lo = buf(0), hi = buf(1);
-        lo.getContext('2d').drawImage(canvas, 0, 0);
-        draw(false);
-        hi.getContext('2d').drawImage(canvas, 0, 0);
-        fade = { t0: t, lo, hi };
+        // même rendu en mouvement et à l'arrêt : rien à redessiner (l'ancien fondu superposait le halo et faisait un flash)
         hiPending = false;
       } else if (g.dirty || hiPending) {
         fade = null;
@@ -881,14 +896,14 @@
     $$('#unit button').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
     const per = {}, tot = {};
     COUNTRIES.forEach(c => { tot[c.k] = (tot[c.k] || 0) + 1; if (isVisited(c.c)) per[c.k] = (per[c.k] || 0) + 1; });
-    $('#st-cont').textContent = Object.keys(per).length;
+    countUp($('#st-cont'), Object.keys(per).length, '');
     $('#by-continent').innerHTML = Object.keys(CONT).map(k => {
       const v = per[k] || 0, p = Math.round(v / tot[k] * 100);
       return `<div class="cont-row"><div>${CONT[k]}<span>${state.unit === 'pct' ? p + ' %' : `${v} / ${tot[k]}`}</span></div><div class="bar"><i style="width:${p}%"></i></div></div>`;
     }).join('');
     const photos = Object.values(photoCounts).reduce((s, v) => s + v, 0);
     const albums = Object.values(photoCounts).filter(v => v > 0).length;
-    $('#st-photos').textContent = photos;
+    countUp($('#st-photos'), photos, '');
     $('#st-albums').textContent = `${albums} album${albums > 1 ? 's' : ''}`;
     renderWish();
     renderStats();
@@ -948,53 +963,87 @@
 
   /* ---------- Carte à partager ---------- */
   const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  async function sharePhotos(max) {
+    const out = [];
+    const codes = visitedList().filter(c => photoCounts[c] > 0).sort((a, b) => (state.years[b] || 0) - (state.years[a] || 0) || state.visited[b] - state.visited[a]);
+    for (const c of codes) {
+      if (out.length >= max) break;
+      try {
+        const ph = (await PhotoDB.byCountry(c)).filter(x => x.type !== 'video');
+        const p = ph.find(x => x.fav) || ph[Math.floor(ph.length / 2)];
+        if (!p) continue;
+        let src = null;
+        try { src = await thumbSrc(p); } catch {}
+        if (!src) { try { src = await photoSrc(p); } catch {} }
+        const img = src && await loadImg(src);
+        if (img) out.push({ img, c });
+      } catch {}
+    }
+    return out;
+  }
   async function makeShareCard() {
-    const W = 1080, H = 1920, M = 90, acc = colors.accent;
+    const W = 1080, H = 1920, M = 84, acc = colors.accent;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
     const list = visitedList(), n = list.length, ex = n / TOTAL * 100;
     const font = (w, px) => `${w} ${px}px Outfit, system-ui, sans-serif`;
-    const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#0B0B0D'); bg.addColorStop(1, '#000');
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(W * 0.85, 120, 0, W * 0.85, 120, 900);
-    const ga = d3.color(acc) || d3.color('#2EBD59'); ga.opacity = 0.22; glow.addColorStop(0, ga + ''); ga.opacity = 0; glow.addColorStop(1, ga + '');
-    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
-    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const A = (a) => { const c = d3.color(acc) || d3.color('#2EBD59'); c.opacity = a; return c + ''; };
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    // étoiles discrètes
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 140; k++) { ctx.globalAlpha = 0.12 + rnd() * 0.5; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * 1150, 0.6 + rnd() * 1.6, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); }
+    ctx.globalAlpha = 1;
 
     // en-tête
     const trips = datedTrips().map(t => t.y);
-    ctx.fillStyle = '#fff'; ctx.font = font(800, 64); ctx.fillText('Mon tour du monde', M, 190);
-    ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 34);
-    ctx.fillText(trips.length ? `${Math.min(...trips)} — ${Math.max(...trips)} · ${trips.length} voyage${trips.length > 1 ? 's' : ''}` : 'Mon passeport Nomad', M, 246);
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(M + 10, 112, 10, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 38); ctx.fillText('Nomad', M + 32, 125);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 32);
+    ctx.fillText(trips.length ? `${Math.min(...trips)} — ${Math.max(...trips)}` : String(new Date().getFullYear()), W - M, 124);
 
-    // chiffre + anneau
-    ctx.fillStyle = '#fff'; ctx.font = font(800, 300);
-    ctx.letterSpacing = '-12px';
-    const nw = ctx.measureText(String(n)).width;
-    ctx.fillText(String(n), M - 8, 590);
-    ctx.letterSpacing = '0px';
-    ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 72); ctx.fillText(`/ ${TOTAL}`, M + nw + 10, 590);
-    ctx.fillStyle = '#C7C7CC'; ctx.font = font(500, 40); ctx.fillText('pays visités', M, 660);
-    const rx = W - M - 130, ry = 470, rr = 118;
-    ctx.lineCap = 'round'; ctx.lineWidth = 26;
-    ctx.strokeStyle = '#1D1D20'; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = acc; ctx.beginPath(); ctx.arc(rx, ry, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(ex, n ? 1.5 : 0) / 100); ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff'; ctx.font = font(800, 54); ctx.fillText((ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' %', rx, ry + 12);
-    ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 26); ctx.fillText('du monde', rx, ry + 52);
-
-    // carte
-    const my = 730, mh = 500;
-    ctx.save(); roundRect(ctx, M - 20, my, W - 2 * M + 40, mh, 48); ctx.clip();
-    ctx.fillStyle = '#111113'; ctx.fillRect(0, my, W, mh);
-    const proj = d3.geoNaturalEarth1().fitExtent([[M + 10, my + 30], [W - M - 10, my + mh - 30]], { type: 'MultiPoint', coordinates: [[-168, -56], [180, 82], [-180, 82]] });
+    // globe centré sur les pays visités
+    const GX = W / 2, GY = 610, GR = 380;
+    const feats = visitedGeo().flatMap(c => HI.byC.get(c) || []);
+    // centre = moyenne des pays visités (sans pondérer par la taille, pour ne pas tout centrer sur les grands pays)
+    const vs = visitedGeo().map(c => GEO.get(c).center).map(([lo, la]) => { const a = lo * Math.PI / 180, b = la * Math.PI / 180; return [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]; });
+    const sm = vs.reduce((t, v) => [t[0] + v[0], t[1] + v[1], t[2] + v[2]], [0, 0, 0]);
+    const ctr = vs.length && Math.hypot(...sm) > 1e-6
+      ? [Math.atan2(sm[1], sm[0]) * 180 / Math.PI, Math.atan2(sm[2], Math.hypot(sm[0], sm[1])) * 180 / Math.PI]
+      : (state.home && GEO.get(state.home) ? GEO.get(state.home).center : [10, 30]);
+    const proj = d3.geoOrthographic().translate([GX, GY]).scale(GR).rotate([-ctr[0], -Math.max(-35, Math.min(35, ctr[1])) * 0.8]).clipAngle(90).precision(0.5);
     const path = d3.geoPath(proj, ctx);
-    ctx.beginPath(); path(HI.land); ctx.fillStyle = '#2C2C30'; ctx.fill();
-    ctx.beginPath(); visitedGeo().forEach(c => (HI.byC.get(c) || []).forEach(f => path(f))); ctx.fillStyle = acc; ctx.fill();
-    ctx.beginPath(); path(HI.borders); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1; ctx.stroke();
-    SMALL.forEach(c => { if (!isVisited(c)) return; const q = proj(GEO.get(c).center); ctx.beginPath(); ctx.arc(q[0], q[1], 5, 0, Math.PI * 2); ctx.fillStyle = acc; ctx.fill(); });
-    ctx.restore();
+    const halo = ctx.createRadialGradient(GX, GY, GR * 0.9, GX, GY, GR * 1.45);
+    halo.addColorStop(0, A(0.35)); halo.addColorStop(0.4, A(0.1)); halo.addColorStop(1, A(0));
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(GX, GY, GR * 1.45, 0, 7); ctx.fill();
+    const sea = ctx.createRadialGradient(GX - GR * 0.35, GY - GR * 0.4, GR * 0.1, GX, GY, GR);
+    sea.addColorStop(0, '#26262A'); sea.addColorStop(1, '#0C0C0E');
+    ctx.fillStyle = sea; ctx.beginPath(); ctx.arc(GX, GY, GR, 0, 7); ctx.fill();
+    ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); path(MID.land); ctx.fillStyle = '#3A3A3F'; ctx.fill();
+    ctx.beginPath(); feats.forEach(f => path(f)); ctx.fillStyle = acc; ctx.fill();
+    ctx.beginPath(); path(MID.borders); ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 1.2; ctx.stroke();
+    const shade = ctx.createRadialGradient(GX - GR * 0.35, GY - GR * 0.4, GR * 0.2, GX, GY, GR * 1.02);
+    shade.addColorStop(0, 'rgba(255,255,255,.10)'); shade.addColorStop(0.55, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.55)');
+    ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(GX, GY, GR, 0, 7); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = A(0.55); ctx.beginPath(); ctx.arc(GX, GY, GR, 0, 7); ctx.stroke();
+    // fondu du bas du globe vers le noir
+    const fadeB = ctx.createLinearGradient(0, GY + GR * 0.35, 0, GY + GR + 60);
+    fadeB.addColorStop(0, 'rgba(0,0,0,0)'); fadeB.addColorStop(1, '#000');
+    ctx.save(); ctx.beginPath(); ctx.arc(GX, GY, GR + 3, 0, 7); ctx.clip();
+    ctx.fillStyle = fadeB; ctx.fillRect(0, GY + GR * 0.35, W, GR * 0.65 + 70); ctx.restore();
+
+    // chiffre principal
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.font = font(800, 250); ctx.letterSpacing = '-10px';
+    ctx.fillText(String(n), W / 2, 1150);
+    ctx.letterSpacing = '0px';
+    ctx.font = font(600, 44); ctx.fillStyle = '#fff';
+    ctx.fillText(`pays visités sur ${TOTAL}`, W / 2, 1222);
+    const pctTxt = (ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' % du monde';
+    ctx.font = font(700, 30); const pw = ctx.measureText(pctTxt).width + 44;
+    ctx.fillStyle = A(0.18); roundRect(ctx, W / 2 - pw / 2, 1252, pw, 54, 27); ctx.fill();
+    ctx.fillStyle = acc; ctx.fillText(pctTxt, W / 2, 1290);
 
     // chiffres
     const per = {};
@@ -1003,40 +1052,61 @@
     if (!worldArea) renderStats();
     const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
     const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
-    const cols = [['Continents', `${Object.keys(per).length}`, 'sur 6'], ['Villes', String(nc), 'visitées'], ['Surface', (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %', 'des terres']];
+    const cols = [[`${Object.keys(per).length}/6`, 'continents'], [String(nc), nc > 1 ? 'villes' : 'ville'], [(area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %', 'des terres']];
     const cw = (W - 2 * M) / 3;
-    ctx.textAlign = 'left';
-    cols.forEach(([label, val, sub], k) => {
-      const x = M + k * cw + (k ? 36 : 0), y = 1330;
-      if (k) { ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(M + k * cw, y - 10, 2, 170); }
-      ctx.fillStyle = '#fff'; ctx.font = font(800, 76); ctx.fillText(val, x, y + 66);
-      ctx.fillStyle = '#fff'; ctx.font = font(600, 32); ctx.fillText(label, x, y + 118);
-      ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 28); ctx.fillText(sub, x, y + 156);
+    cols.forEach(([val, label], k) => {
+      const x = M + cw * k + cw / 2, y = 1400;
+      if (k) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(M + cw * k, y - 52, 2, 92); }
+      ctx.fillStyle = '#fff'; ctx.font = font(800, 62); ctx.fillText(val, x, y);
+      ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 30); ctx.fillText(label, x, y + 42);
     });
 
-    // drapeaux
-    const flags = list.sort((a, b) => state.visited[a] - state.visited[b]);
-    const show = flags.slice(0, flags.length > 8 ? 7 : 8), fs = 92, fg = 18;
-    const imgs = await Promise.all(show.map(c => loadImg(flagSrc(c))));
-    const fy = 1590;
-    let fx = M;
-    imgs.forEach(img => {
-      ctx.save(); ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, Math.PI * 2); ctx.clip();
-      if (img) { const sw = img.width * (fs / img.height); ctx.drawImage(img, fx + fs / 2 - sw / 2, fy, sw, fs); } else { ctx.fillStyle = '#222'; ctx.fillRect(fx, fy, fs, fs); }
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2 - 1, 0, Math.PI * 2); ctx.stroke();
-      fx += fs + fg;
-    });
-    if (flags.length > show.length) {
-      ctx.fillStyle = '#1D1D20'; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = font(700, 32); ctx.textAlign = 'center'; ctx.fillText(`+${flags.length - show.length}`, fx + fs / 2, fy + fs / 2 + 11); ctx.textAlign = 'left';
+    // souvenirs (polaroïds) ou drapeaux
+    const photos = await sharePhotos(3);
+    const by = 1478;
+    if (photos.length) {
+      const pw2 = 250, ph2 = 290, gap = 26, tot = photos.length * pw2 + (photos.length - 1) * gap;
+      photos.forEach(({ img, c }, k) => {
+        const cx = W / 2 - tot / 2 + k * (pw2 + gap) + pw2 / 2, cy = by + 170;
+        const rot = [-0.07, 0.035, -0.02][k] * (photos.length === 1 ? 0 : 1);
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+        ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12;
+        ctx.fillStyle = '#F4F1EA'; roundRect(ctx, -pw2 / 2, -ph2 / 2, pw2, ph2, 10); ctx.fill();
+        ctx.shadowColor = 'transparent';
+        const iw = pw2 - 24, ih = ph2 - 76;
+        ctx.save(); roundRect(ctx, -iw / 2, -ph2 / 2 + 12, iw, ih, 4); ctx.clip();
+        const s2 = Math.max(iw / img.width, ih / img.height);
+        ctx.drawImage(img, -img.width * s2 / 2, -ph2 / 2 + 12 + ih / 2 - img.height * s2 / 2, img.width * s2, img.height * s2);
+        ctx.restore();
+        ctx.fillStyle = '#2A2A2A'; ctx.font = font(600, 26);
+        const nm = info(c).name; ctx.fillText(nm.length > 16 ? nm.slice(0, 15) + '…' : nm, 0, ph2 / 2 - 24);
+        ctx.restore();
+      });
+    } else {
+      const flags = list.sort((a, b) => state.visited[a] - state.visited[b]);
+      const show = flags.slice(0, flags.length > 7 ? 6 : 7), fs = 104, fg = 20;
+      const imgs = await Promise.all(show.map(c => loadImg(flagSrc(c))));
+      const cnt = show.length + (flags.length > show.length ? 1 : 0);
+      let fx = W / 2 - (cnt * fs + (cnt - 1) * fg) / 2;
+      const fy = by + 110;
+      imgs.forEach(img => {
+        ctx.save(); ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, 7); ctx.clip();
+        if (img) { const sw = img.width * (fs / img.height); ctx.drawImage(img, fx + fs / 2 - sw / 2, fy, sw, fs); } else { ctx.fillStyle = '#222'; ctx.fillRect(fx, fy, fs, fs); }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2 - 1, 0, 7); ctx.stroke();
+        fx += fs + fg;
+      });
+      if (flags.length > show.length) {
+        ctx.fillStyle = '#1D1D20'; ctx.beginPath(); ctx.arc(fx + fs / 2, fy + fs / 2, fs / 2, 0, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = font(700, 34); ctx.fillText(`+${flags.length - show.length}`, fx + fs / 2, fy + fs / 2 + 12);
+      }
+      if (!flags.length) { ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 36); ctx.fillText('Mon tour du monde commence ici', W / 2, fy + 60); }
     }
-    if (!flags.length) { ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 34); ctx.fillText('Mon tour du monde commence ici', M, fy + 56); }
 
     // pied
-    ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(M + 12, H - 112, 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = font(800, 40); ctx.fillText('Nomad', M + 38, H - 98);
-    ctx.fillStyle = '#8E8E93'; ctx.font = font(500, 30); ctx.textAlign = 'right'; ctx.fillText('Mon passeport de voyage', W - M, H - 100);
+    ctx.fillStyle = '#5A5A60'; ctx.font = font(600, 28); ctx.letterSpacing = '6px';
+    ctx.fillText('MON PASSEPORT DE VOYAGE', W / 2, H - 56);
+    ctx.letterSpacing = '0px';
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
   $('#share').onclick = async () => {

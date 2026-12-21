@@ -1415,3 +1415,29 @@ button.row:active { background: var(--surface-2); }
 #onboard.show #onboard-list li:nth-child(n+4) { animation-delay: .09s; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* --- Curseurs élastiques (onglets, sélecteurs, filtres) --- */
+@keyframes squash { 0% { scale: 1 1; } 40% { scale: 1.22 .82; } 70% { scale: .96 1.04; } 100% { scale: 1 1; } }
+#tabbar.mv .tab-ind, .seg.mv::before, .filters.mv .pill-ind { animation: squash .5s var(--out); }
+.filters.has-ind { position: relative; }
+.pill-ind {
+  position: absolute; left: 0; top: 0; height: 36px; border-radius: 999px; background: var(--ink); pointer-events: none;
+  transition: transform .45s var(--spring), width .45s var(--spring);
+}
+.filters.has-ind .pill, .filters.has-ind .pill.active { position: relative; z-index: 1; background: var(--surface-2); animation: none; }
+.filters.has-ind .pill.active { background: transparent; color: var(--bg); transition: color .3s; }
+.filters.has-ind { padding-left: 20px; }
+.filters.has-ind .pill-ind { left: 0; top: 0; }
+
+/* --- Fiche : options révélées en cascade --- */
+#sheet:not(.peek) .sheet-full > :not([hidden]) { animation: slideUp .4s var(--out) both; }
+#sheet:not(.peek) .sheet-full > :nth-child(2) { animation-delay: .05s; }
+.sheet-expand { transition: color .2s; }
+.sheet-expand:active { color: var(--ink); }
+
+/* --- Sélecteur de couleur : suggestions en cascade --- */
+#cpick.show .cp-presets button { animation: popIn .4s var(--spring) both; }
+#cpick.show .cp-presets button:nth-child(2) { animation-delay: .03s; } #cpick.show .cp-presets button:nth-child(3) { animation-delay: .06s; }
+#cpick.show .cp-presets button:nth-child(4) { animation-delay: .09s; } #cpick.show .cp-presets button:nth-child(5) { animation-delay: .12s; }
+#cpick.show .cp-presets button:nth-child(n+6) { animation-delay: .15s; }
+.cp-preview { transition: background .35s var(--out); }
