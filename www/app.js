@@ -962,7 +962,7 @@
         el.style.display = off ? 'none' : '';
         if (off) return;
         if (!el.src0) { el.src0 = 1; el.firstChild.src = flagSrc(list[i]); }
-        el.style.transform = `translateX(${d * 62}%) translateZ(${-a * 95}px) rotateY(${-d * 32}deg)`;
+        el.style.transform = `translateX(${d * 68}%) translateZ(${-a * 95}px) rotateY(${-d * 32}deg)`;
         el.style.zIndex = 20 - Math.round(a * 2);
         el.lastChild.style.opacity = Math.min(0.75, a * 0.32);
       });
