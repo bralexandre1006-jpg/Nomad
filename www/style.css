@@ -1505,6 +1505,8 @@ body.tl-on .tl-t.loop { animation-play-state: paused !important; }
 .cl-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 62%, rgba(0, 0, 0, .5)); }
 .cl-k.op .cl-art::after { -webkit-mask-image: linear-gradient(#000 12%, transparent 36%); mask-image: linear-gradient(#000 12%, transparent 36%); }
 .cl-h { position: absolute; left: 13px; right: 20px; top: 0; z-index: 5; height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cl-h { transition: opacity .2s; }
+.cl-k.mute .cl-h { opacity: 0; }
 .cl-h b { min-width: 0; padding: 0 12px; border-radius: 11px; background: rgba(12, 12, 14, .94); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13); font-size: 19px; font-weight: 800; letter-spacing: -.5px; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-h small { flex: none; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .6), 0 0 12px rgba(0, 0, 0, .5); }
 .cl-in svg { flex: 1; min-height: 0; width: calc(100% - 28px); margin: 10px 14px 4px; }

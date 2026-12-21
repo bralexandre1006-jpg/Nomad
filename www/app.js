@@ -1323,6 +1323,7 @@
         while (pile.length > PILE) pile[0] < op && op - pile[0] > pile[pile.length - 1] - op ? pile.shift() : pile.pop();
       }
       const py = Math.max(TOP + 6 + CH + 22, H - 113);
+      const tops = [];
       els.forEach((el, i) => {
         let y, s = 1, vis = true;
         if (op < 0) {
@@ -1334,7 +1335,10 @@
         if (vis) need(i);
         el.style.visibility = vis ? 'visible' : 'hidden';
         el.style.transform = `translate3d(0,${y}px,0) scale(${s})`;
+        if (vis) tops.push([el, i === op ? -1e4 : y]);
       });
+      // nom affiché seulement s'il n'est caché ni par la carte suivante ni par la barre d'onglets
+      tops.forEach(([el, y], j) => { const nx = tops[j + 1]; el.classList.toggle('mute', y > 0 && Math.min(nx && nx[1] > 0 ? nx[1] : H, H) - y < 54); });
     }
     function anim(ms, delay) {
       if (calm.matches) return;
