@@ -1502,12 +1502,12 @@ body.tl-on .tl-t.loop { animation-play-state: paused !important; }
 .cl-in::before { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .35), inset 0 0 0 1px rgba(255, 255, 255, .14); pointer-events: none; }
 .cl-art { position: relative; flex: 0 0 48%; overflow: hidden; }
 .cl-art img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
-.cl-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 62%, rgba(0, 0, 0, .5)); }
+.cl-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .66), rgba(0, 0, 0, .34) 34%, transparent 58%, transparent 64%, rgba(0, 0, 0, .5)); }
 .cl-k.op .cl-art::after { -webkit-mask-image: linear-gradient(#000 12%, transparent 36%); mask-image: linear-gradient(#000 12%, transparent 36%); }
-.cl-h { position: absolute; left: 13px; right: 20px; top: 0; z-index: 5; height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cl-h { position: absolute; left: 20px; right: 20px; top: 0; z-index: 5; height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cl-h { transition: opacity .2s; }
 .cl-k.mute .cl-h { opacity: 0; }
-.cl-h b { min-width: 0; padding: 0 12px; border-radius: 11px; background: rgba(12, 12, 14, .94); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13); font-size: 19px; font-weight: 800; letter-spacing: -.5px; line-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-h b { min-width: 0; margin: 0 -16px; padding: 0 16px; text-shadow: 0 1px 2px rgba(0, 0, 0, .7), 0 0 12px rgba(0, 0, 0, .6); font-size: 21px; font-weight: 800; letter-spacing: -.5px; line-height: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-h small { flex: none; font-size: 15px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, .6), 0 0 12px rgba(0, 0, 0, .5); }
 .cl-in svg { flex: 1; min-height: 0; width: calc(100% - 28px); margin: 10px 14px 4px; }
 .cl-in path { fill: #fff; fill-opacity: 0; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
