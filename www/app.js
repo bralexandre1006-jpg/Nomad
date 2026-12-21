@@ -955,14 +955,16 @@
     const wrap = d => { const N = list.length; d = ((d % N) + N) % N; return d > N / 2 ? d - N : d; };
     function lay() {
       els.forEach((el, i) => {
-        const d = wrap(i - cur), off = Math.abs(d) > 1.6;
+        const d = wrap(i - cur), a = Math.abs(d), off = a > 2.6;
         // une carte qui passe d'un bout à l'autre de la boucle ne traverse pas l'écran
-        el.classList.toggle('jump', el.d0 === undefined || Math.abs(d - el.d0) > 1.4);
+        el.classList.toggle('jump', el.d0 === undefined || Math.abs(d - el.d0) > 2.4);
         el.d0 = d;
         el.style.display = off ? 'none' : '';
         if (off) return;
         if (!el.src0) { el.src0 = 1; el.firstChild.src = flagSrc(list[i]); }
-        el.style.transform = `translate3d(calc(${d * 100}% + ${d * 10}px),0,0)`;
+        el.style.transform = `translateX(${d * 62}%) translateZ(${-a * 95}px) rotateY(${-d * 32}deg)`;
+        el.style.zIndex = 20 - Math.round(a * 2);
+        el.lastChild.style.opacity = Math.min(0.75, a * 0.32);
       });
     }
     function render() {
@@ -972,7 +974,7 @@
       if (k === key) return;
       key = k; cur = 0;
       box.innerHTML = list.length
-        ? list.map(c => `<button class="cfc" data-c0="${c}"><img alt="" draggable="false"><b>${esc(info(c).name)}</b><small>${state.years[c] || CONT[info(c).k]}</small></button>`).join('')
+        ? list.map(c => `<button class="cfc" data-c0="${c}"><img alt="" draggable="false"><b>${esc(info(c).name)}</b><small>${state.years[c] || CONT[info(c).k]}</small><i></i></button>`).join('')
         : '<div class="cf-empty"><b>Aucun pays pour l\'instant</b><small>Touche un pays sur le globe pour le marquer comme visité.</small></div>';
       els = [...box.querySelectorAll('.cfc')];
       lay();
@@ -982,7 +984,7 @@
       if (!drag) return;
       const dx = e.clientX - drag.x;
       if (!drag.on) { if (Math.abs(dx) < 8) return; drag.on = true; box.classList.add('drag'); box.setPointerCapture(e.pointerId); }
-      cur = drag.c - dx / (box.clientWidth - 30); lay();
+      cur = drag.c - dx / (els[0].offsetWidth * 0.7); lay();
     });
     const end = e => {
       if (!drag) return;
