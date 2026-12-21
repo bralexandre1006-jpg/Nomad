@@ -995,12 +995,8 @@
     ctx.globalAlpha = 1;
 
     // en-tête
-    const trips = datedTrips().map(t => t.y);
     ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-    ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(M + 10, 112, 10, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = font(800, 38); ctx.fillText('Nomad', M + 32, 125);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#8E8E93'; ctx.font = font(600, 32);
-    ctx.fillText(trips.length ? `${Math.min(...trips)} — ${Math.max(...trips)}` : String(new Date().getFullYear()), W - M, 124);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = font(800, 38); ctx.fillText('Nomad', W / 2, 125);
 
     // globe centré sur les pays visités
     const GX = W / 2, GY = 610, GR = 380;
