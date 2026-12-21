@@ -282,8 +282,9 @@
     if (view === current) return;
     current = view;
     $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
+    const i0 = +$('#tabbar').style.getPropertyValue('--i') || 0;
     $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
-    squash($('#tabbar'));
+    squash($('#tabbar'), +$('#tabbar').style.getPropertyValue('--i') > i0);
     cards.toggle(view === 'flags');
     if (view === 'passport') { renderPassport(); ppGlobe.start(); }
     syncMode();
@@ -299,10 +300,11 @@
   }
   $$('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
   const segSync = seg => { const bs = [...seg.querySelectorAll('button')], i = bs.findIndex(b => b.classList.contains('active')); seg.style.setProperty('--n', bs.length); seg.style.setProperty('--i', Math.max(0, i)); seg.classList.toggle('has-on', i >= 0); };
-  const squash = el => { el.classList.toggle('mv', false); void el.offsetWidth; el.classList.add('mv'); clearTimeout(el._mv); el._mv = setTimeout(() => el.classList.toggle('mv', false), 500); };
+  // la pastille s'étire vers l'endroit d'où elle vient, jamais hors de son encadré
+  const squash = (el, right) => { el.style.setProperty('--ox', right ? '100%' : '0%'); el.classList.toggle('mv', false); void el.offsetWidth; el.classList.add('mv'); clearTimeout(el._mv); el._mv = setTimeout(() => el.classList.toggle('mv', false), 500); };
   $$('.seg').forEach(seg => {
     segSync(seg);
-    new MutationObserver(() => { const old = seg.style.getPropertyValue('--i'); segSync(seg); if (seg.style.getPropertyValue('--i') !== old) squash(seg); })
+    new MutationObserver(() => { const old = seg.style.getPropertyValue('--i'); segSync(seg); const now = seg.style.getPropertyValue('--i'); if (now !== old) squash(seg, +now > +old); })
       .observe(seg, { subtree: true, attributes: true, attributeFilter: ['class'] });
   });
   // filtres : pastille qui glisse d'un filtre à l'autre et s'étire en chemin
@@ -311,8 +313,8 @@
     let last = null;
     const sync = () => {
       const a = row.querySelector('.pill.active'); if (!a || !a.offsetWidth) return;
-      ind.style.width = a.offsetWidth + 'px'; ind.style.top = a.offsetTop + 'px'; ind.style.height = a.offsetHeight + 'px'; ind.style.transform = `translateX(${a.offsetLeft}px)`;
-      if (last && last !== a) squash(row);
+      ind.style.width = a.offsetWidth + 'px'; ind.style.top = a.offsetTop + 'px'; ind.style.height = a.offsetHeight + 'px'; ind.style.translate = a.offsetLeft + 'px';
+      if (last && last !== a) squash(row, a.offsetLeft > last.offsetLeft);
       last = a;
     };
     new MutationObserver(sync).observe(row, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -409,11 +411,10 @@
     let vel = [0, 0], lastInteract = 0, anim = null, hiPending = false, offY = 0, lod = 0, reveal = null;
 
     g.resize = () => {
-      const r = canvas.getBoundingClientRect();
-      if (!r.width) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = r.width; H = r.height;
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      const w = canvas.offsetWidth, h = canvas.offsetHeight, d = Math.min(window.devicePixelRatio || 1, 2);
+      if (!w) return;
+      // réallouer le canvas l'efface : seulement si la taille a vraiment changé
+      if (w !== W || h !== H || d !== dpr) { dpr = d; W = w; H = h; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
       base = Math.min(W, H - 200) / 2 * 0.78;
       g.dirty = true;
     };
@@ -527,7 +528,7 @@
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255, 255, 255, .14)'; ctx.stroke();
     }
 
-    let prev = 0, fade = null;
+    let prev = 0, fade = null, quiet = 0;
     const bufs = [];
     const buf = i => {
       const b = bufs[i] || (bufs[i] = document.createElement('canvas'));
@@ -537,6 +538,9 @@
     };
     function frame(t) {
       if (!g.active || document.hidden) { g.running = false; return; }
+      // au repos : 30 images/s suffisent pour la rotation lente, et rien ne tourne pendant le changement de menu
+      if (!g.dirty && !reveal && !anim && !pointers.size && Math.abs(vel[0]) < 0.004 && Math.abs(vel[1]) < 0.004
+        && g.dim === (g.selected && sheet.open ? 1 : 0) && (t < quiet || t - prev < 31)) { requestAnimationFrame(frame); return; }
       const dt = prev ? Math.min(t - prev, 50) : 16;
       prev = t;
       let motion = false;
@@ -586,7 +590,7 @@
     }
     g.start = () => {
       if (g.running) return;
-      g.running = true; prev = 0;
+      g.running = true; prev = 0; quiet = performance.now() + 350;
       requestAnimationFrame(frame);
     };
     const wake = () => { if (document.hidden) return; g.dirty = true; if (g.active) g.start(); };
@@ -901,13 +905,26 @@
   const ppGlobe = (() => {
     const cv = $('#pp-globe'), ctx = cv.getContext('2d');
     const g = { dirty: true, start };
-    let raf = 0, last = 0, lon = null, vel = 0, drag = null, S = 0, D = 0;
+    let raf = 0, last = 0, lon = null, vel = 0, drag = null, S = 0, D = 0, quiet = 0, land = null;
+    // contours allégés : à cette taille, un détail de moins de 0,6° fait moins d'un pixel
+    const light = new Map();
+    const thin = f => {
+      const gm = f.geometry || f, polys = gm.type === 'MultiPolygon' ? gm.coordinates : gm.type === 'Polygon' ? [gm.coordinates] : [];
+      const ring = r => {
+        const o = [r[0]];
+        for (let i = 1; i < r.length - 1; i++) { const p = o[o.length - 1], q = r[i]; if (Math.hypot((q[0] - p[0]) * Math.cos(q[1] * Math.PI / 180), q[1] - p[1]) > 0.6) o.push(q); }
+        o.push(r[0]);
+        return o;
+      };
+      return { type: 'MultiPolygon', coordinates: polys.map(c => c.map(ring).filter(r => r.length > 4)).filter(c => c.length) };
+    };
+    const lightOf = c => { if (!light.has(c)) light.set(c, (LO.byC.get(c) || GEO.get(c).feats).map(thin)); return light.get(c); };
     const live = () => current === 'passport' && !document.hidden;
     function start() {
       const w = cv.clientWidth, d = Math.min(3, window.devicePixelRatio || 1);
       if (w && (w !== S || d !== D)) { S = w; D = d; cv.width = cv.height = Math.round(w * d); }
       if (lon === null) { const c = state.home && GEO.get(state.home); lon = c ? -c.center[0] : -10; }
-      g.dirty = true;
+      g.dirty = true; quiet = performance.now() + 350;
       if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
     }
     function draw() {
@@ -921,8 +938,9 @@
       halo.addColorStop(0, acc(0.4)); halo.addColorStop(1, acc(0)); disc(halo, m);
       const sea = ctx.createRadialGradient(S * 0.35, S * 0.3, R * 0.1, m, m, R);
       sea.addColorStop(0, colors['ocean-2']); sea.addColorStop(1, colors.ocean); disc(sea);
-      ctx.beginPath(); path(LO.land); ctx.fillStyle = colors.land; ctx.fill();
-      ctx.beginPath(); visitedGeo().forEach(c => (LO.byC.get(c) || GEO.get(c).feats).forEach(f => path(f))); ctx.fillStyle = colors.accent; ctx.fill();
+      if (!land) land = LO.landParts.map(o => thin(o.g)).filter(o => o.coordinates.length);
+      ctx.beginPath(); land.forEach(o => path(o)); ctx.fillStyle = colors.land; ctx.fill();
+      ctx.beginPath(); visitedGeo().forEach(c => lightOf(c).forEach(o => path(o))); ctx.fillStyle = colors.accent; ctx.fill();
       const sh = ctx.createRadialGradient(S * 0.35, S * 0.3, R * 0.2, m, m, R);
       sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.5)'); disc(sh);
     }
@@ -932,8 +950,8 @@
       raf = requestAnimationFrame(frame);
       if (last && t - last < 30 && !drag) return;
       const dt = last ? Math.min(60, t - last) : 16; last = t;
-      if (ppBusy()) return;
-      if (!drag) { vel *= Math.pow(0.95, dt / 16); const v = vel + (calm.matches ? 0 : 0.011); if (Math.abs(v) > 0.001) { lon += v * dt; g.dirty = true; } }
+      if (ppBusy() || (t < quiet && !g.dirty && !drag)) return;
+      if (!drag) { vel *= Math.pow(0.95, dt / 16); const v = vel - (calm.matches ? 0 : 0.011); if (Math.abs(v) > 0.001) { lon += v * dt; g.dirty = true; } }
       if (g.dirty) { g.dirty = false; draw(); }
     }
     cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, x0: e.clientX, t: e.timeStamp }; vel = 0; cv.setPointerCapture(e.pointerId); });
@@ -1233,7 +1251,7 @@
   const cards = (() => {
     const box = $('#cl'), view = box.parentNode, STEP = 62, PILE = 12;
     const hues = new Map(), shapes = new Map(), pics = new Map();
-    let list = [], els = [], key = null, op = -1, sc = 0, vel = 0, drag = null, raf = 0, animT = 0, on = false, dirty = false, last = 0, born = 0, offT = 0, warmT = 0;
+    let list = [], els = [], key = null, op = -1, sc = 0, vel = 0, drag = null, raf = 0, animT = 0, on = false, dirty = false, last = 0, born = 0, offT = 0, warmT = 0, W0 = false;
     let TOP = 84, H = 777, W = 345, CH = 480, tx = 0, ty = 0, cx = 0, cy = 0;
 
     // couleur de la carte : teinte vive du drapeau, de préférence différente de celle qui touche le bas
@@ -1284,6 +1302,16 @@
         if (c) await picOf(c);
         if (list.some(x => !pics.has(x))) warm();
       }, 60);
+    }
+    function preload() {
+      const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
+      const next = () => {
+        if (on) return;
+        if (!W0) { measure(); W0 = true; }
+        const c = collect().slice(0, 14).find(x => !pics.has(x));
+        if (c) idle(() => picOf(c).then(() => setTimeout(next, 120)));
+      };
+      next();
     }
     // contour : terre principale et îles voisines, sans les territoires lointains
     function shapeOf(code) {
@@ -1483,7 +1511,7 @@
       if (el) { if (navigator.vibrate) navigator.vibrate(8); open(els.indexOf(el)); }
     });
     window.addEventListener('resize', () => { if (on) { measure(); sc = Math.max(0, Math.min(maxS(), sc)); lay(); } });
-    return { render, toggle, close: () => op >= 0 && (open(-1), true) };
+    return { render, toggle, preload, close: () => op >= 0 && (open(-1), true) };
   })();
 
   /* ---------- Recherche ---------- */
@@ -3294,6 +3322,7 @@
   renderSettings();
   renderCounters();
   syncMode();
+  setTimeout(() => cards.preload(), 9000);
   if (state.home && byCode.has(state.home)) playIntro();
   else { $("#intro").classList.remove("show"); document.body.classList.remove("intro"); openOnboard(true); }
   window.addEventListener('resize', () => {
