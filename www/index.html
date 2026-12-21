@@ -37,51 +37,30 @@
       <div class="scroll passport">
         <header class="pp-top">
           <h1>Passeport</h1>
-          <div class="pp-actions">
-            <div class="seg small" id="unit">
-              <button data-unit="n">123</button>
-              <button data-unit="pct">%</button>
-            </div>
-            <button class="share-btn" id="share" aria-label="Partager"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 10H5v10h14V10h-1"/></svg></button>
-          </div>
+          <button class="share-btn" id="share" aria-label="Partager"><svg viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 10H5v10h14V10h-1"/></svg></button>
         </header>
-        <section class="hero">
-          <div class="hero-l">
-            <div class="big-num" id="big-num"></div>
-            <p class="big-sub">pays visités</p>
+        <section class="pp-hero">
+          <canvas id="pp-globe" aria-label="Ouvrir la carte"></canvas>
+          <div>
+            <div class="pp-num" id="big-num"></div>
+            <p>pays visités</p>
+            <div class="pp-pct"><b id="pp-pct"></b><small>du monde</small><i><u id="pp-bar"></u></i></div>
           </div>
-          <div class="ring"><svg viewBox="0 0 100 100"><circle class="ring-t" cx="50" cy="50" r="44"/><circle class="ring-f" id="ring-f" cx="50" cy="50" r="44" pathLength="100"/></svg><b id="ring-pct"></b><small>du monde</small></div>
-          <div class="big-track" hidden><i id="big-bar"></i></div>
         </section>
-
-        <button class="mini-map" data-goto-plan aria-label="Ouvrir la carte"><canvas id="mini"></canvas><span class="mm-cta">Ouvrir la carte<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
-
-        <div class="stats">
-          <div class="stat"><b data-in></b><span>Îles</span><small>sur <i data-it></i></small></div>
-          <div class="stat"><b id="st-cont"></b><span>Continents</span><small>sur 6</small></div>
-          <div class="stat"><b id="st-photos"></b><span>Photos</span><small id="st-albums"></small></div>
+        <div class="pp-stats">
+          <div style="--c:#2EBD59"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><b id="st-cont"></b><span>continents</span></div>
+          <div style="--c:#5AC8FA"><svg viewBox="0 0 24 24"><path d="M4 21V9l6-4v16M10 21V3l10 5v13M3 21h18"/></svg><b id="st-cities"></b><span>villes</span></div>
+          <div style="--c:#FFB340"><svg viewBox="0 0 24 24"><path d="M3 18c3-2 6-2 9 0s6 2 9 0"/><path d="M12 15V6M12 6c-2-2-5-2-7 0M12 6c2-2 5-2 7 0M12 6c0-2 1-3 3-4"/></svg><b data-in></b><span>îles</span></div>
+          <div style="--c:#FF5A8A"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><b id="st-photos"></b><span>photos</span></div>
         </div>
-
-        <h3 class="section">En chiffres</h3>
-        <div class="stats2">
-          <div class="stat"><span>Surface</span><b id="st-area"></b><small>des terres du monde</small></div>
-          <div class="stat"><span>Villes</span><b id="st-cities"></b><small id="st-cities-sub"></small></div>
-          <div class="stat wide"><span>Le plus loin de chez toi</span><b id="st-far"></b><small id="st-far-km"></small></div>
-        </div>
-        <div class="card years-card">
-          <div class="years-card-head"><span>Pays découverts par année</span><small id="years-total"></small></div>
-          <div id="year-bars" class="year-bars"></div>
-        </div>
-
-        <h3 class="section">Ma ligne du temps</h3>
-        <button class="card frise-card" id="frise" aria-label="Ouvrir ma frise en plein écran"></button>
-
-        <h3 class="section">Par continent</h3>
-        <div class="card" id="by-continent"></div>
-
-        <h3 class="section">Prochaines destinations<span id="wish-count"></span></h3>
-        <div class="wish-row" id="wish-list"></div>
-
+        <section class="pp-sec">
+          <div class="pp-h"><h3>Ma ligne du temps</h3><button class="pp-play" id="pp-retro"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Rétrospective</button></div>
+          <button class="pp-tl" id="frise" aria-label="Ouvrir ma ligne du temps"></button>
+        </section>
+        <section class="pp-sec pp-grow">
+          <div class="pp-h"><h3>Mes pays</h3><span id="cf-count"></span></div>
+          <div class="cf" id="cf"></div>
+        </section>
       </div>
     </section>
 

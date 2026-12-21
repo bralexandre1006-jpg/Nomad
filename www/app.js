@@ -199,7 +199,7 @@
     try { Plugins.StatusBar && Plugins.StatusBar.setStyle({ style: mode === 'dark' ? 'DARK' : 'LIGHT' }); } catch {}
     globe.dirty = true;
     plan.redraw();
-    mini.redraw();
+    ppGlobe.dirty = true;
   }
   media.addEventListener('change', () => state.theme === 'auto' && applyTheme());
 
@@ -285,7 +285,7 @@
     $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
     squash($('#tabbar'));
     if (view === 'flags') buildFlags();
-    if (view === 'passport') { mini.init(); renderPassport(); }
+    if (view === 'passport') { renderPassport(); ppGlobe.start(); carousel.start(); }
     syncMode();
   }
   function syncMode() {
@@ -320,7 +320,6 @@
     requestAnimationFrame(sync);
   });
   $$('[data-goto]').forEach(b => b.addEventListener('click', () => show(b.dataset.goto)));
-  $('[data-goto-plan]').addEventListener('click', () => { state.mode = 'globe'; show('map'); syncMode(); });
   $('#mode').addEventListener('click', e => {
     const b = e.target.closest('[data-mode]');
     if (!b || b.dataset.mode === state.mode) return;
@@ -872,14 +871,8 @@
   }
   const plan = FlatMap($('#plan'), true);
   new ResizeObserver(() => globe.resize()).observe($('#globe'));
-  const mini = FlatMap($('#mini'), false);
 
   /* ---------- Passeport ---------- */
-  $('#unit').addEventListener('click', e => {
-    const b = e.target.closest('[data-unit]');
-    if (!b) return;
-    state.unit = b.dataset.unit; save(); renderPassport();
-  });
   function countUp(el, to, tail) {
     const from = +el.dataset.v || 0; el.dataset.v = to;
     if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.innerHTML = to + tail; return; }
@@ -887,28 +880,137 @@
     const step = t => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); el.innerHTML = Math.round(from + (to - from) * e) + tail; if (k < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
   }
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function renderPassport() {
-    const list = visitedList(), n = list.length, pct = Math.round(n / TOTAL * 100);
-    countUp($('#big-num'), state.unit === 'pct' ? pct : n, state.unit === 'pct' ? '<small>%</small>' : `<small>/ ${TOTAL}</small>`);
-    const ex = n / TOTAL * 100;
-    $('#ring-pct').textContent = (ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' %';
-    requestAnimationFrame(() => { $('#ring-f').style.strokeDashoffset = 100 - Math.max(ex, n ? 1.5 : 0); });
-    $$('#unit button').forEach(b => b.classList.toggle('active', b.dataset.unit === state.unit));
-    const per = {}, tot = {};
-    COUNTRIES.forEach(c => { tot[c.k] = (tot[c.k] || 0) + 1; if (isVisited(c.c)) per[c.k] = (per[c.k] || 0) + 1; });
-    countUp($('#st-cont'), Object.keys(per).length, '');
-    $('#by-continent').innerHTML = Object.keys(CONT).map(k => {
-      const v = per[k] || 0, p = Math.round(v / tot[k] * 100);
-      return `<div class="cont-row"><div>${CONT[k]}<span>${state.unit === 'pct' ? p + ' %' : `${v} / ${tot[k]}`}</span></div><div class="bar"><i style="width:${p}%"></i></div></div>`;
-    }).join('');
-    const photos = Object.values(photoCounts).reduce((s, v) => s + v, 0);
-    const albums = Object.values(photoCounts).filter(v => v > 0).length;
-    countUp($('#st-photos'), photos, '');
-    $('#st-albums').textContent = `${albums} album${albums > 1 ? 's' : ''}`;
-    renderWish();
-    renderStats();
-    mini.redraw();
+    const n = visitedList().length, ex = n / TOTAL * 100;
+    $('#big-num').classList.toggle('long', n > 99);
+    countUp($('#big-num'), n, `<small>/${TOTAL}</small>`);
+    $('#pp-pct').textContent = (ex < 10 && ex > 0 ? ex.toFixed(1).replace('.', ',') : Math.round(ex)) + ' %';
+    requestAnimationFrame(() => { $('#pp-bar').style.transform = `scaleX(${Math.max(ex, n ? 2 : 0) / 100})`; });
+    const per = {};
+    COUNTRIES.forEach(c => { if (isVisited(c.c)) per[c.k] = 1; });
+    countUp($('#st-cont'), Object.keys(per).length, '<small>/6</small>');
+    countUp($('#st-cities'), Object.values(state.cities).reduce((a, l) => a + l.length, 0), '');
+    countUp($('#st-photos'), Object.values(photoCounts).reduce((a, v) => a + v, 0), '');
+    renderFrise();
+    carousel.render();
+    ppGlobe.dirty = true;
   }
+
+  // globe du passeport : tourne seul, se fait glisser au doigt, touche = ouvrir la carte
+  const ppGlobe = (() => {
+    const cv = $('#pp-globe'), ctx = cv.getContext('2d');
+    const g = { dirty: true, start };
+    let raf = 0, last = 0, lon = null, vel = 0, drag = null, S = 0, D = 0;
+    const live = () => current === 'passport' && !document.hidden;
+    function start() {
+      const w = cv.clientWidth, d = Math.min(3, window.devicePixelRatio || 1);
+      if (w && (w !== S || d !== D)) { S = w; D = d; cv.width = cv.height = Math.round(w * d); }
+      if (lon === null) { const c = state.home && GEO.get(state.home); lon = c ? -c.center[0] : -10; }
+      g.dirty = true;
+      if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
+    }
+    function draw() {
+      const R = S / 2 - 8, m = S / 2;
+      const proj = d3.geoOrthographic().translate([m, m]).scale(R).rotate([lon, -22]).clipAngle(90).precision(0.6);
+      const path = d3.geoPath(proj, ctx);
+      const disc = (fill, r = R) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(m, m, r, 0, 7); ctx.fill(); };
+      const acc = a => { const c = d3.color(colors.accent); c.opacity = a; return c + ''; };
+      ctx.setTransform(D, 0, 0, D, 0, 0); ctx.clearRect(0, 0, S, S);
+      const halo = ctx.createRadialGradient(m, m, R * 0.85, m, m, m);
+      halo.addColorStop(0, acc(0.4)); halo.addColorStop(1, acc(0)); disc(halo, m);
+      const sea = ctx.createRadialGradient(S * 0.35, S * 0.3, R * 0.1, m, m, R);
+      sea.addColorStop(0, colors['ocean-2']); sea.addColorStop(1, colors.ocean); disc(sea);
+      ctx.beginPath(); path(LO.land); ctx.fillStyle = colors.land; ctx.fill();
+      ctx.beginPath(); visitedGeo().forEach(c => (LO.byC.get(c) || GEO.get(c).feats).forEach(f => path(f))); ctx.fillStyle = colors.accent; ctx.fill();
+      const sh = ctx.createRadialGradient(S * 0.35, S * 0.3, R * 0.2, m, m, R);
+      sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.5)'); disc(sh);
+    }
+    function frame(t) {
+      raf = 0;
+      if (!live() || !S) return;
+      raf = requestAnimationFrame(frame);
+      if (last && t - last < 30 && !drag) return;
+      const dt = last ? Math.min(60, t - last) : 16; last = t;
+      if (ppBusy()) return;
+      if (!drag) { vel *= Math.pow(0.95, dt / 16); const v = vel + (calm.matches ? 0 : 0.011); if (Math.abs(v) > 0.001) { lon += v * dt; g.dirty = true; } }
+      if (g.dirty) { g.dirty = false; draw(); }
+    }
+    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, x0: e.clientX, t: e.timeStamp }; vel = 0; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = (e.clientX - drag.x) * 0.55; lon += dx; g.dirty = true;
+      vel = dx / Math.max(8, e.timeStamp - drag.t); drag.x = e.clientX; drag.t = e.timeStamp;
+    });
+    cv.addEventListener('pointerup', e => { const tap = drag && Math.abs(e.clientX - drag.x0) < 6; drag = null; if (tap) show('map'); });
+    cv.addEventListener('pointercancel', () => { drag = null; });
+    return g;
+  })();
+  const ppBusy = () => sheet.open || document.body.classList.contains('tl-on');
+
+  // carrousel des pays visités : avance seul, suit le doigt, touche = fiche du pays
+  const carousel = (() => {
+    const box = $('#cf');
+    let list = [], els = [], cur = 0, key = null, timer = 0, hold = 0, drag = null;
+    const wrap = d => { const N = list.length; d = ((d % N) + N) % N; return d > N / 2 ? d - N : d; };
+    function lay() {
+      els.forEach((el, i) => {
+        const d = wrap(i - cur), a = Math.abs(d), off = a > 2.6;
+        el.style.visibility = off ? 'hidden' : 'visible';
+        if (a < 4 && !el.src0) { el.src0 = 1; el.firstChild.src = flagSrc(list[i]); }
+        el.style.transform = `translateX(${d * 70}%) translateZ(${-a * 95}px) rotateY(${-d * 32}deg)`;
+        el.style.zIndex = 20 - Math.round(a * 2);
+        el.style.opacity = off ? 0 : 1;
+        el.lastChild.style.opacity = Math.min(0.75, a * 0.32);
+      });
+    }
+    function render() {
+      list = visitedList().sort((a, b) => (state.years[b] || 0) - (state.years[a] || 0) || state.visited[b] - state.visited[a]);
+      $('#cf-count').textContent = list.length || '';
+      const k = list.map(c => c + (state.years[c] || '')).join();
+      if (k === key) return;
+      key = k; cur = 0;
+      box.innerHTML = list.length
+        ? list.map(c => `<button class="cfc" data-c0="${c}"><img alt="" draggable="false"><b>${esc(info(c).name)}</b><small>${state.years[c] || CONT[info(c).k]}</small><i></i></button>`).join('')
+        : '<div class="cf-empty"><b>Aucun pays pour l\'instant</b><small>Touche un pays sur le globe pour le marquer comme visité.</small></div>';
+      els = [...box.querySelectorAll('.cfc')];
+      lay();
+    }
+    function start() {
+      clearInterval(timer);
+      hold = performance.now() + 900;
+      timer = setInterval(() => {
+        if (current !== 'passport') { clearInterval(timer); return; }
+        if (document.hidden || ppBusy() || drag || calm.matches || list.length < 2 || performance.now() < hold) return;
+        cur = (cur + 1) % list.length; lay();
+      }, 2000);
+    }
+    box.addEventListener('pointerdown', e => { if (list.length > 1) drag = { x: e.clientX, c: cur, t: e.timeStamp, on: false }; });
+    box.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.on) { if (Math.abs(dx) < 8) return; drag.on = true; box.classList.add('drag'); box.setPointerCapture(e.pointerId); }
+      cur = drag.c - dx / (els[0].offsetWidth * 0.7); lay();
+    });
+    const end = e => {
+      if (!drag) return;
+      const d = drag, moved = d.on; drag = null; hold = performance.now() + 5000;
+      box.classList.toggle('drag', false);
+      if (!moved) return;
+      const v = (e.clientX - d.x) / Math.max(1, e.timeStamp - d.t);
+      let to = Math.round(cur); if (to === Math.round(d.c) && Math.abs(v) > 0.35) to = Math.round(d.c) - Math.sign(v);
+      const N = list.length; cur = ((to % N) + N) % N; lay();
+      box.moved = performance.now();
+    };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('click', e => {
+      if (performance.now() - (box.moved || 0) < 80) return;
+      const b = e.target.closest('.cfc'); if (!b) return;
+      const i = els.indexOf(b);
+      if (Math.abs(wrap(i - cur)) > 0.5) { cur = i; hold = performance.now() + 5000; lay(); } else openSheet(b.dataset.c0);
+    });
+    return { render, start, lay };
+  })();
 
   /* ---------- Statistiques ---------- */
   const areaCache = new Map();
@@ -917,30 +1019,7 @@
     return areaCache.get(code);
   };
   let worldArea = 0;
-  function renderStats() {
-    if (!worldArea) GEO.forEach((g, code) => { worldArea += areaOf(code); });
-    const codes = Object.keys(state.visited).filter(c => GEO.has(c));
-    const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
-    $('#st-area').textContent = (area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %';
-    const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
-    const ncc = Object.keys(state.cities).filter(c => state.cities[c].length).length;
-    $('#st-cities').textContent = nc;
-    $('#st-cities-sub').textContent = `dans ${ncc} pays`;
-    const home = state.home && GEO.get(state.home);
-    let far = null, fd = 0;
-    if (home) codes.forEach(c => { if (c === state.home) return; const d = d3.geoDistance(home.center, GEO.get(c).center); if (d > fd) { fd = d; far = c; } });
-    $('#st-far').textContent = far ? info(far).name : '—';
-    $('#st-far-km').textContent = far ? `${Math.round(fd * 6371).toLocaleString('fr-FR')} km de ${info(state.home).name}` : 'Marque un pays loin de chez toi';
-    renderFrise();
-    const per = {};
-    Object.entries(state.years).forEach(([c, y]) => { if (state.visited[c] && byCode.has(c)) per[y] = (per[y] || 0) + 1; });
-    const ys = Object.keys(per).map(Number).sort((a, b) => a - b);
-    $('#years-total').textContent = ys.length ? `${ys.reduce((a, y) => a + per[y], 0)} pays datés` : '';
-    if (!ys.length) { $('#year-bars').innerHTML = '<p class="sec-empty">Ajoute l\'année de première visite sur la fiche d\'un pays.</p>'; return; }
-    const range = d3.range(Math.max(ys[0], ys[ys.length - 1] - 11), ys[ys.length - 1] + 1);
-    const max = Math.max(...range.map(y => per[y] || 0));
-    $('#year-bars').innerHTML = range.map(y => `<div class="yb"><b>${per[y] || ''}</b><i style="height:${((per[y] || 0) / max) * 100}%"></i><span>'${String(y).slice(2)}</span></div>`).join('');
-  }
+  const measureWorld = () => { if (!worldArea) GEO.forEach((g, code) => { worldArea += areaOf(code); }); };
 
   /* ---------- Frise : aperçu dans le passeport ---------- */
   function datedTrips() {
@@ -948,17 +1027,21 @@
       .filter(([c, y]) => state.visited[c] && y && GEO.has(c) && info(c))
       .map(([c, y]) => ({ c, y: +y, name: info(c).name }));
   }
+  let friseKey = null;
   function renderFrise() {
     const el = $('#frise');
     const ev = datedTrips().sort((a, b) => a.y - b.y || a.name.localeCompare(b.name, 'fr'));
+    const key = ev.map(e => e.c + e.y).join();
+    if (key === friseKey) return;
+    friseKey = key;
+    $('#pp-retro').hidden = !ev.length;
     if (!ev.length) {
-      el.innerHTML = '<div class="tlt-empty"><b>Ta frise du temps</b><small>Ajoute l\'année de tes voyages sur la fiche d\'un pays pour la construire.</small></div>';
+      el.innerHTML = '<span class="tl-none">Ajoute l\'année de tes voyages sur la fiche d\'un pays pour la construire.</span>';
       return;
     }
-    const y0 = ev[0].y, y1 = ev[ev.length - 1].y;
-    el.innerHTML = `<div class="tlt-line">${ev.slice(-6).map((e, i) => `<span class="tlt-dot" style="--i:${i}"><img src="${flagSrc(e.c)}" alt=""><small>${e.y}</small></span>`).join('')}<i class="tlt-arrow"></i></div>`
-      + `<div class="tlt-foot"><div><b>Voyage dans le temps</b><small>${ev.length} voyage${ev.length > 1 ? 's' : ''} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}</small></div>`
-      + '<span class="tlt-cta"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6"/></svg></span></div>';
+    const one = ev.map(e => `<span class="tl-s"><img src="${flagSrc(e.c)}" alt=""><b>${e.y}</b></span>`).join('');
+    const loop = ev.length > 5;
+    el.innerHTML = `<span class="tl-t${loop ? ' loop' : ''}" style="--d:${ev.length * 2.4}s">${one}${loop ? one : ''}</span>`;
   }
 
   /* ---------- Carte à partager ---------- */
@@ -1045,7 +1128,7 @@
     const per = {};
     COUNTRIES.forEach(c => { if (isVisited(c.c)) per[c.k] = 1; });
     const codes = Object.keys(state.visited).filter(c => GEO.has(c));
-    if (!worldArea) renderStats();
+    measureWorld();
     const area = codes.reduce((a, c) => a + areaOf(c), 0) / worldArea * 100;
     const nc = Object.values(state.cities).reduce((a, l) => a + l.length, 0);
     const cols = [[`${Object.keys(per).length}/6`, 'continents'], [String(nc), nc > 1 ? 'villes' : 'ville'], [(area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)) + ' %', 'des terres']];
@@ -1128,41 +1211,13 @@
       if (!/cancel/i.test(String(e && e.message))) toast('Partage impossible');
     } finally { btn.disabled = false; setTimeout(() => btn.classList.remove('busy', 'done'), 300); }
   };
-  const km = c => {
-    const h = state.home && GEO.get(state.home), g = GEO.get(c);
-    return h && g && c !== state.home ? `à ${Math.round(d3.geoDistance(h.center, g.center) * 6371).toLocaleString('fr-FR')} km` : 'En projet';
-  };
-  function renderWish() {
-    const list = Object.keys(state.wish).filter(known).sort((a, b) => info(a).name.localeCompare(info(b).name, 'fr'));
-    $('#wish-count').textContent = list.length ? ` · ${list.length}` : '';
-    $('#wish-list').innerHTML = list.length
-      ? list.map((c, i) => `<button class="wcard" data-open="${c}" style="--i:${i}"><img src="${flagSrc(c)}" alt="" loading="lazy"><span>${esc(info(c).name)}</span><small>${km(c)}</small></button>`).join('')
-      : '<div class="wish-empty"><b>Où aller ensuite ?</b><small>Touche ✈ sur la fiche d\'un pays pour l\'ajouter ici.</small></div>';
-  }
-  (() => {
-    const row = $('#wish-list');
-    let lx = 0, lt = 0, tilt = 0, raf = 0;
-    const tick = () => {
-      tilt *= 0.86;
-      row.style.setProperty('--tilt', tilt.toFixed(2) + 'deg');
-      raf = Math.abs(tilt) > 0.05 ? requestAnimationFrame(tick) : (row.style.setProperty('--tilt', '0deg'), 0);
-    };
-    row.addEventListener('scroll', () => {
-      const now = performance.now(), dt = Math.max(8, now - lt), v = (row.scrollLeft - lx) / dt;
-      lx = row.scrollLeft; lt = now;
-      if (dt < 100) tilt = Math.max(-7, Math.min(7, tilt * 0.5 - v * 2.6));
-      if (!raf) raf = requestAnimationFrame(tick);
-    }, { passive: true });
-  })();
-  $('#wish-list').addEventListener('click', e => { const b = e.target.closest('[data-open]'); b && openSheet(b.dataset.open); });
   function toggleWish(code) {
     if (isWish(code)) { delete state.wish[code]; toast(`Plus en projet : ${info(code).name}`); }
     else { state.wish[code] = Date.now(); toast(`✈ En projet : ${info(code).name}`); }
     if (navigator.vibrate) navigator.vibrate(10);
     save();
-    renderWish();
     if (sheet.code === code) renderSheetHead();
-    globe.dirty = true; plan.redraw(); mini.redraw();
+    globe.dirty = true; plan.redraw();
     applyListFilter(); applyFlagFilter();
   }
   $('#wish-btn').onclick = () => toggleWish(sheet.code);
@@ -1647,7 +1702,7 @@
     renderCounters();
     touched.forEach(rc => updateVisitedUI(rc));
     if (touched.includes(sheet.code)) renderCities();
-    globe.dirty = true; plan.redraw(); mini.redraw();
+    globe.dirty = true; plan.redraw();
     return added;
   }
 
@@ -2181,7 +2236,7 @@
       list.splice(+d.dataset.del, 1);
       if (!list.length) delete state.cities[code];
       activeCity = -1;
-      save(); renderCities(); globe.dirty = true; plan.redraw(); mini.redraw();
+      save(); renderCities(); globe.dirty = true; plan.redraw();
       return;
     }
     const b = e.target.closest('[data-ci]');
@@ -2254,7 +2309,7 @@
     renderCounters();
     updateVisitedUI(code);
     if (sheet.code === code) renderCities();
-    globe.dirty = true; plan.redraw(); mini.redraw();
+    globe.dirty = true; plan.redraw();
     toast(`${n} ajoutée`);
   }
   $('#city-results').addEventListener('click', e => {
@@ -2510,14 +2565,14 @@
     if (!cpOpen()) return;
     cpEl.classList.remove('show');
     save(); renderSettings();
-    globe.dirty = true; plan.redraw(); mini.redraw();
+    globe.dirty = true; plan.redraw();
   }
   $('#colors-card').addEventListener('click', e => { const b = e.target.closest('.crow2'); if (b) openColor(b.dataset.k, b.dataset.t); });
   $('#cp-done').onclick = closeColor;
   cpEl.querySelector('.cp-scrim').onclick = closeColor;
   $('#show-wish').addEventListener('change', e => {
     state.showWish = e.target.checked; save(); renderSettings();
-    globe.dirty = true; plan.redraw(); mini.redraw();
+    globe.dirty = true; plan.redraw();
   });
   $('#theme').addEventListener('click', e => {
     const b = e.target.closest('[data-theme]');
@@ -3144,6 +3199,7 @@
     }
     const back = () => (playing ? stopPlay() : close());
     $('#frise').addEventListener('click', () => open());
+    $('#pp-retro').addEventListener('click', async () => { await open(); if (isOpen) play(); });
     return { open, close, back, isOpen: () => isOpen };
   })();
 
@@ -3384,9 +3440,9 @@
   else { $("#intro").classList.remove("show"); document.body.classList.remove("intro"); openOnboard(true); }
   window.addEventListener('resize', () => {
     globe.resize();
-    plan.invalidate(); mini.invalidate();
+    plan.invalidate();
     if (current === 'map' && state.mode === 'plan') plan.init();
-    if (current === 'passport') mini.init();
+    if (current === 'passport') { ppGlobe.start(); carousel.lay(); }
   });
   const redrawAll = () => {
     // intro bloquée (app mise en arrière-plan pendant l'animation) : on la termine
@@ -3401,11 +3457,11 @@
     document.body.style.transform = 'translateZ(0)';
     requestAnimationFrame(() => { document.body.style.transform = ''; });
     globe.resize(); globe.dirty = true;
-    plan.redraw(); mini.redraw();
+    plan.redraw();
     if (globe.active) globe.start();
   };
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(redrawAll); });
-  ['#plan', '#mini'].forEach(sel => $(sel).addEventListener('contextrestored', redrawAll));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(() => { redrawAll(); if (current === 'passport') ppGlobe.start(); }); });
+  $('#plan').addEventListener('contextrestored', redrawAll);
   try { Plugins.App && Plugins.App.addListener('resume', () => requestAnimationFrame(redrawAll)); } catch {}
   migratePhotos().catch(() => {}).then(() => PhotoDB.counts()).then(c => { photoCounts = c; renderPhotoCounts(); }).catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
