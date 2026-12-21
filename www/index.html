@@ -54,8 +54,8 @@
           <div style="--c:#FF5A8A"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg><b id="st-photos"></b><span>photos</span></div>
         </div>
         <section class="pp-sec">
-          <div class="pp-h"><h3>Ma ligne du temps</h3><button class="pp-play" id="pp-retro"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>Rétrospective</button></div>
-          <button class="pp-tl" id="frise" aria-label="Ouvrir ma ligne du temps"></button>
+          <div class="pp-h"><h3>Ma ligne du temps</h3></div>
+          <div class="pp-tl" id="frise"></div>
         </section>
         <section class="pp-sec pp-grow">
           <div class="pp-h"><h3>Mes pays</h3><span id="cf-count"></span></div>
@@ -295,29 +295,6 @@
       <input id="onboard-search" type="search" placeholder="Rechercher un pays" autocomplete="off">
     </div>
     <ul id="onboard-list"></ul>
-  </section>
-
-  <section id="tl" role="dialog" aria-modal="true" aria-label="Ma ligne du temps">
-    <div class="tl-bigyear" id="tl-bigyear"></div>
-    <header class="tl-top">
-      <button class="tl-btn" id="tl-close" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <div class="tl-title"><b>Ma ligne du temps</b><small id="tl-sub"></small></div>
-      <div class="tl-nav">
-        <button class="tl-btn tl-play" id="tl-play" aria-label="Lancer la rétrospective"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Rétrospective</span></button>
-        <button class="tl-btn" id="tl-prev" aria-label="Voyage précédent"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <button class="tl-btn" id="tl-next" aria-label="Voyage suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
-    </header>
-    <div class="tl-needle"></div>
-    <div class="tl-stage" id="tl-stage"><div class="tl-world" id="tl-world"></div></div>
-    <div class="tl-retro" id="tl-retro">
-      <div class="rt-bar" id="rt-bar"><i></i></div>
-      <button class="tl-btn rt-x" id="rt-close" aria-label="Arrêter la rétrospective"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-      <div class="rt-cap" id="rt-cap"></div>
-      <div class="rt-pile" id="rt-pile"></div>
-      <div class="rt-end" id="rt-end"></div>
-      <div class="rt-pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></div>
-    </div>
   </section>
 
   <div id="cpick">

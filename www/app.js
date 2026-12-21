@@ -285,7 +285,7 @@
     $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
     squash($('#tabbar'));
     cards.toggle(view === 'flags');
-    if (view === 'passport') { renderPassport(); ppGlobe.start(); carousel.start(); }
+    if (view === 'passport') { renderPassport(); ppGlobe.start(); }
     syncMode();
   }
   function syncMode() {
@@ -946,22 +946,23 @@
     cv.addEventListener('pointercancel', () => { drag = null; });
     return g;
   })();
-  const ppBusy = () => sheet.open || document.body.classList.contains('tl-on');
+  const ppBusy = () => sheet.open;
 
   // carrousel des pays visités : avance seul, suit le doigt, touche = fiche du pays
   const carousel = (() => {
     const box = $('#cf');
-    let list = [], els = [], cur = 0, key = null, timer = 0, hold = 0, drag = null;
+    let list = [], els = [], cur = 0, key = null, drag = null;
     const wrap = d => { const N = list.length; d = ((d % N) + N) % N; return d > N / 2 ? d - N : d; };
     function lay() {
       els.forEach((el, i) => {
-        const d = wrap(i - cur), a = Math.abs(d), off = a > 2.6;
-        el.style.visibility = off ? 'hidden' : 'visible';
-        if (a < 4 && !el.src0) { el.src0 = 1; el.firstChild.src = flagSrc(list[i]); }
-        el.style.transform = `translateX(${d * 70}%) translateZ(${-a * 95}px) rotateY(${-d * 32}deg)`;
-        el.style.zIndex = 20 - Math.round(a * 2);
-        el.style.opacity = off ? 0 : 1;
-        el.lastChild.style.opacity = Math.min(0.75, a * 0.32);
+        const d = wrap(i - cur), off = Math.abs(d) > 1.6;
+        // une carte qui passe d'un bout à l'autre de la boucle ne traverse pas l'écran
+        el.classList.toggle('jump', el.d0 === undefined || Math.abs(d - el.d0) > 1.4);
+        el.d0 = d;
+        el.style.display = off ? 'none' : '';
+        if (off) return;
+        if (!el.src0) { el.src0 = 1; el.firstChild.src = flagSrc(list[i]); }
+        el.style.transform = `translate3d(calc(${d * 100}% + ${d * 10}px),0,0)`;
       });
     }
     function render() {
@@ -971,34 +972,26 @@
       if (k === key) return;
       key = k; cur = 0;
       box.innerHTML = list.length
-        ? list.map(c => `<button class="cfc" data-c0="${c}"><img alt="" draggable="false"><b>${esc(info(c).name)}</b><small>${state.years[c] || CONT[info(c).k]}</small><i></i></button>`).join('')
+        ? list.map(c => `<button class="cfc" data-c0="${c}"><img alt="" draggable="false"><b>${esc(info(c).name)}</b><small>${state.years[c] || CONT[info(c).k]}</small></button>`).join('')
         : '<div class="cf-empty"><b>Aucun pays pour l\'instant</b><small>Touche un pays sur le globe pour le marquer comme visité.</small></div>';
       els = [...box.querySelectorAll('.cfc')];
       lay();
-    }
-    function start() {
-      clearInterval(timer);
-      hold = performance.now() + 900;
-      timer = setInterval(() => {
-        if (current !== 'passport') { clearInterval(timer); return; }
-        if (document.hidden || ppBusy() || drag || calm.matches || list.length < 2 || performance.now() < hold) return;
-        cur = (cur + 1) % list.length; lay();
-      }, 2000);
     }
     box.addEventListener('pointerdown', e => { if (list.length > 1) drag = { x: e.clientX, c: cur, t: e.timeStamp, on: false }; });
     box.addEventListener('pointermove', e => {
       if (!drag) return;
       const dx = e.clientX - drag.x;
       if (!drag.on) { if (Math.abs(dx) < 8) return; drag.on = true; box.classList.add('drag'); box.setPointerCapture(e.pointerId); }
-      cur = drag.c - dx / (els[0].offsetWidth * 0.7); lay();
+      cur = drag.c - dx / (box.clientWidth - 30); lay();
     });
     const end = e => {
       if (!drag) return;
-      const d = drag, moved = d.on; drag = null; hold = performance.now() + 5000;
+      const d = drag, moved = d.on; drag = null;
       box.classList.toggle('drag', false);
       if (!moved) return;
       const v = (e.clientX - d.x) / Math.max(1, e.timeStamp - d.t);
-      let to = Math.round(cur); if (to === Math.round(d.c) && Math.abs(v) > 0.35) to = Math.round(d.c) - Math.sign(v);
+      const from = Math.round(d.c), go = cur - d.c;
+      const to = Math.abs(go) > 0.14 || Math.abs(v) > 0.35 ? from + Math.sign(go) : from;
       const N = list.length; cur = ((to % N) + N) % N; lay();
       box.moved = performance.now();
     };
@@ -1007,9 +1000,9 @@
       if (performance.now() - (box.moved || 0) < 80) return;
       const b = e.target.closest('.cfc'); if (!b) return;
       const i = els.indexOf(b);
-      if (Math.abs(wrap(i - cur)) > 0.5) { cur = i; hold = performance.now() + 5000; lay(); } else openSheet(b.dataset.c0);
+      if (Math.abs(wrap(i - cur)) > 0.5) { cur = i; lay(); } else openSheet(b.dataset.c0);
     });
-    return { render, start, lay };
+    return { render, lay };
   })();
 
   /* ---------- Statistiques ---------- */
@@ -1034,7 +1027,6 @@
     const key = ev.map(e => e.c + e.y).join();
     if (key === friseKey) return;
     friseKey = key;
-    $('#pp-retro').hidden = !ev.length;
     if (!ev.length) {
       el.innerHTML = '<span class="tl-none">Ajoute l\'année de tes voyages sur la fiche d\'un pays pour la construire.</span>';
       return;
@@ -1238,8 +1230,8 @@
   /* ---------- Collections : cartes des pays visités ---------- */
   const cards = (() => {
     const box = $('#cl'), view = box.parentNode, STEP = 62, PILE = 12;
-    const hues = new Map(), shapes = new Map();
-    let list = [], els = [], key = null, op = -1, sc = 0, vel = 0, drag = null, raf = 0, animT = 0, on = false;
+    const hues = new Map(), shapes = new Map(), pics = new Map();
+    let list = [], els = [], key = null, op = -1, sc = 0, vel = 0, drag = null, raf = 0, animT = 0, on = false, dirty = false, last = 0, born = 0, offT = 0, warmT = 0;
     let TOP = 84, H = 777, W = 345, CH = 480, tx = 0, ty = 0, cx = 0, cy = 0;
 
     // couleur de la carte : teinte vive du drapeau, de préférence différente de celle qui touche le bas
@@ -1266,6 +1258,30 @@
       const warm = c.h > 38 && c.h < 75;
       c.s = Math.min(.82, c.s); c.l = Math.max(.24, Math.min(warm ? .33 : .37, c.l));
       return c.formatHex();
+    }
+    // drapeau converti une fois pour toutes en image fixe : le SVG n'est plus redessiné pendant le défilement
+    function picOf(code) {
+      if (!pics.has(code)) pics.set(code, loadImg(flagSrc(code)).then(img => {
+        if (!img) return flagSrc(code);
+        hues.set(code, hueOf(img));
+        const k = Math.min(2.5, devicePixelRatio || 1), cv = document.createElement('canvas');
+        cv.width = Math.round(W * k); cv.height = Math.round(CH * .48 * k);
+        const g = cv.getContext('2d'), z = Math.max(cv.width / img.width, cv.height / img.height), w = img.width * z, h = img.height * z;
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(img, (cv.width - w) / 2, (cv.height - h) / 2, w, h);
+        return new Promise(res => cv.toBlob(b => res(b ? URL.createObjectURL(b) : flagSrc(code)), 'image/jpeg', .92));
+      }));
+      return pics.get(code);
+    }
+    // prépare les drapeaux suivants quand rien ne bouge
+    function warm() {
+      clearTimeout(warmT);
+      warmT = setTimeout(async () => {
+        if (!on) return;
+        const c = !drag && !raf && list.find(x => !pics.has(x));
+        if (c) await picOf(c);
+        if (list.some(x => !pics.has(x))) warm();
+      }, 60);
     }
     // contour : terre principale et îles voisines, sans les territoires lointains
     function shapeOf(code) {
@@ -1310,48 +1326,58 @@
       const el = els[i];
       if (!el.img) {
         el.img = el.querySelector('img');
-        el.img.onload = () => { const c = list[i]; if (!hues.has(c)) hues.set(c, hueOf(el.img)); el.style.setProperty('--c', hues.get(c)); };
-        el.img.src = flagSrc(list[i]);
+        const c = list[i];
+        picOf(c).then(u => { el.img.src = u; el.style.setProperty('--c', hues.get(c) || '#2B2B2E'); });
       }
       if (!el.shp && (i === op || i === list.length - 1)) { el.shp = 1; el.querySelector('path').setAttribute('d', shapeOf(list[i])); }
     }
     function lay() {
-      const seen = i => { const y = i * STEP - sc; return y > -440 && y < H - TOP + 110; };
+      const seen = i => { const y = i * STEP - sc; return y > -200 && y < H - TOP + 130; };
       let pile = [];
       if (op >= 0) {
         pile = els.map((_, i) => i).filter(i => i !== op && seen(i));
         while (pile.length > PILE) pile[0] < op && op - pile[0] > pile[pile.length - 1] - op ? pile.shift() : pile.pop();
       }
       const py = Math.max(TOP + 6 + CH + 22, H - 113);
+      if (op < 0) for (let i = Math.max(0, Math.floor(sc / STEP) - 7), z = Math.min(els.length, Math.ceil((sc + H - TOP) / STEP) + 8); i < z; i++) need(i);
       const tops = [];
       els.forEach((el, i) => {
         let y, s = 1, vis = true;
         if (op < 0) {
           y = i * STEP - sc; vis = seen(i);
-          if (y < 0) { s = Math.max(.86, 1 + y / 1600); y = Math.max(-26, y * .07); }
+          if (y < 0) { s = Math.max(.86, 1 + y / 1600); y = Math.max(-10, y * .07); }
           y += TOP;
         } else if (i === op) y = TOP + 6;
         else { const k = pile.indexOf(i); vis = k >= 0; y = vis ? py + k * Math.min(9, 96 / pile.length) : H + 160; s = .94 + .06 * k / pile.length; }
         if (vis) need(i);
-        el.style.visibility = vis ? 'visible' : 'hidden';
-        el.style.transform = `translate3d(0,${y}px,0) scale(${s})`;
-        if (vis) tops.push([el, i === op ? -1e4 : y]);
+        if (el.vis !== vis) { el.vis = vis; el.style.display = vis ? 'block' : 'none'; }
+        if (!vis) return;
+        const tr = `translate3d(0,${y.toFixed(1)}px,0) scale(${s.toFixed(4)})`;
+        if (el.tr !== tr) el.style.transform = el.tr = tr;
+        tops.push([el, i === op ? -1e4 : y]);
       });
       // nom affiché seulement s'il n'est caché ni par la carte suivante ni par la barre d'onglets
-      tops.forEach(([el, y], j) => { const nx = tops[j + 1]; el.classList.toggle('mute', y > 0 && Math.min(nx && nx[1] > 0 ? nx[1] : H, H) - y < 54); });
+      tops.forEach(([el, y], j) => { const nx = tops[j + 1]; const m = y > 0 && Math.min(nx && nx[1] > 0 ? nx[1] : H, H) - y < 54; if (el.mute !== m) { el.mute = m; el.classList.toggle('mute', m); } });
+    }
+    function settle() {
+      clearTimeout(animT); animT = 0;
+      els.forEach((el, i) => {
+        el.style.transitionDelay = ''; el.classList.toggle('an', false);
+        el.classList.toggle('full', i === op || i === els.length - 1);
+      });
     }
     function anim(ms, delay) {
-      if (calm.matches) return;
-      els.forEach((el, i) => { el.style.transitionDelay = delay(i) + 'ms'; el.classList.add('an'); });
       clearTimeout(animT);
-      animT = setTimeout(() => els.forEach(el => { el.style.transitionDelay = ''; el.classList.toggle('an', false); }), ms);
+      if (calm.matches) return settle();
+      els.forEach((el, i) => { if (el.vis) { el.style.transitionDelay = delay(i) + 'ms'; el.classList.add('an'); } });
+      animT = setTimeout(settle, ms);
     }
     function open(i) {
       const o = op, ref = i >= 0 ? i : o;
-      anim(1000, k => k === ref ? 0 : Math.min(10, Math.abs(k - ref)) * 12);
       op = i; vel = tx = ty = cx = cy = 0;
       if (o >= 0 && els[o]) els[o].firstChild.style.transform = '';
-      if (i >= 0) { need(i); void els[i].offsetWidth; }
+      if (i >= 0) { need(i); els[i].classList.add('full'); void els[i].offsetWidth; born = performance.now(); }
+      anim(1000, k => k === ref ? 0 : Math.min(10, Math.abs(k - ref)) * 12);
       els.forEach((el, k) => { el.classList.toggle('op', k === i); el.setAttribute('aria-expanded', k === i); });
       lay(); run();
     }
@@ -1364,47 +1390,63 @@
       $('#cl-count').textContent = l.length || '';
       box.innerHTML = l.length ? l.map((c, i) => {
         const o = info(c);
-        return `<button class="cl-k" style="z-index:${i + 1};--c:${hues.get(c) || '#2B2B2E'}" aria-expanded="false"><span class="cl-in"><span class="cl-art"><img alt="" draggable="false"></span><span class="cl-h"><b>${esc(o.g || o.name)}</b><small>${state.years[c] || ''}</small></span><svg viewBox="0 0 317 150"><path pathLength="1"/></svg><span class="cl-inf">${infos(c)}</span><i class="cl-hol"></i><i class="cl-gl"></i></span></button>`;
+        return `<button class="cl-k" style="z-index:${i + 1};--c:${hues.get(c) || '#2B2B2E'}" aria-expanded="false"><span class="cl-in"><span class="cl-art"><img alt="" draggable="false" decoding="sync"></span><span class="cl-h"><b>${esc(o.g || o.name)}</b><small>${state.years[c] || ''}</small></span><svg viewBox="0 0 317 150"><path pathLength="1"/></svg><span class="cl-inf">${infos(c)}</span><i class="cl-hol"></i></span></button>`;
       }).join('') : '<div class="cl-empty"><b>Aucune carte pour l\'instant</b><small>Marque un pays comme visité sur le globe pour débloquer sa carte.</small></div>';
       els = [...box.querySelectorAll('.cl-k')];
-      clearTimeout(animT);
       op = was ? list.indexOf(was) : -1;
       measure();
       sc = Math.max(0, Math.min(maxS(), sc));
       if (op >= 0) els[op].classList.add('op');
-      lay(); run();
+      settle(); lay(); run(); warm();
     }
     function toggle(v) {
-      if (!v) { if (on) { on = false; drag = null; if (op >= 0) { els[op].classList.toggle('op', false); els[op].firstChild.style.transform = ''; op = -1; } } return; }
-      on = true; sc = vel = 0; render(); measure(); lay();
+      clearTimeout(offT);
+      if (!v) {
+        if (!on) return;
+        on = false; drag = null;
+        // les cartes sont retirées de l'affichage : rien ne reste en mémoire vidéo sur les autres menus
+        offT = setTimeout(() => {
+          box.style.display = 'none';
+          if (op >= 0) { els[op].classList.toggle('op', false); els[op].firstChild.style.transform = ''; op = -1; }
+          settle();
+        }, 340);
+        return;
+      }
+      if (op >= 0) { els[op].classList.toggle('op', false); els[op].firstChild.style.transform = ''; op = -1; }
+      box.style.display = '';
+      on = true; sc = vel = 0; render(); measure(); settle(); lay(); warm();
       if (calm.matches || !els.length) return;
-      const shown = els.filter(el => el.style.visibility === 'visible');
-      clearTimeout(animT);
-      els.forEach(el => el.classList.toggle('an', false));
-      shown.forEach((el, i) => { el.style.transform = `translate3d(${i % 2 ? 60 : -60}px,${H + 120}px,0) rotate(${i % 2 ? 9 : -9}deg)`; });
+      const shown = els.filter(el => el.vis);
+      shown.forEach((el, i) => { el.tr = ''; el.style.transform = `translate3d(0,${H - TOP - i * 20}px,0)`; });
       void box.offsetWidth;
-      anim(850 + shown.length * 45, i => i * 45);
+      anim(800 + shown.length * 30, i => i * 30);
       lay();
     }
-    const run = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    const run = () => { if (!raf) { last = 0; raf = requestAnimationFrame(tick); } };
     function tick(t) {
       raf = 0;
       if (!on) return;
+      const k = last ? Math.min(3, (t - last) / 16.7) : 1;   // même vitesse en 60, 120 ou 144 Hz
+      last = t;
       let more = false;
-      if (op < 0 && !drag) {
-        const m = maxS(), b = sc < 0 ? -sc : sc > m ? m - sc : 0;
-        if (Math.abs(vel) > .1 || Math.abs(b) > .3) { sc += vel; vel *= .95; if (b) { sc += b * .16; vel *= .7; } lay(); more = true; }
-      }
-      if (op >= 0 && !calm.matches) {
-        more = true;
-        if (!sheet.open && !document.hidden) {
-          const sw = drag ? 0 : 1, el = els[op];
-          cx += (tx + sw * Math.sin(t / 1100) * 7 - cx) * .12; cy += (ty + sw * Math.cos(t / 1400) * 4 - cy) * .12;
-          el.firstChild.style.transform = `rotateX(${cy}deg) rotateY(${cx}deg)`;
-          el.style.setProperty('--hx', 9 - cx * 1.4 + '%'); el.style.setProperty('--hy', cy * 1.2 + '%');
+      if (op < 0) {
+        if (!drag) {
+          const m = maxS(), b = sc < 0 ? -sc : sc > m ? m - sc : 0;
+          if (Math.abs(vel) > .1 || Math.abs(b) > .3) { sc += vel * k; vel *= .95 ** k; if (b) { sc += b * (1 - .84 ** k); vel *= .7 ** k; } dirty = more = true; }
         }
+        if (dirty) { dirty = false; lay(); }
+      } else if (!calm.matches && !sheet.open && !document.hidden) {
+        // léger balancement à l'ouverture, puis la carte se pose et plus rien ne tourne
+        const sw = drag ? 0 : Math.max(0, Math.min(1, (4200 - (t - born)) / 2200)), q = 1 - .88 ** k;
+        const gx = tx + sw * Math.sin((t - born) / 700) * 7, gy = ty + sw * Math.sin((t - born) / 900) * 4;
+        cx += (gx - cx) * q; cy += (gy - cy) * q;
+        more = sw > 0 || !!drag || Math.abs(gx - cx) + Math.abs(gy - cy) > .05;
+        if (!more) cx = cy = 0;
+        const inn = els[op].firstChild;
+        inn.style.transform = `rotateX(${cy.toFixed(2)}deg) rotateY(${cx.toFixed(2)}deg)`;
+        inn.lastChild.style.transform = `translate3d(${(9 - cx * 1.4).toFixed(2)}%,${(cy * 1.2).toFixed(2)}%,0)`;
       }
-      if (more) run();
+      if (more) raf = requestAnimationFrame(tick);
     }
     box.addEventListener('pointerdown', e => {
       if (drag) return;
@@ -1418,14 +1460,16 @@
       drag.mv = Math.max(drag.mv, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
       if (drag.mv < 7) return;
       if (!box.moved || !drag.cap) { box.moved = drag.cap = true; try { box.setPointerCapture(e.pointerId); } catch {} }
+      if (op < 0 && animT) settle();
       if (op >= 0) {
         if (drag.i === op) { tx = Math.max(-24, Math.min(24, (e.clientX - drag.x) * .16)); ty = Math.max(-20, Math.min(20, (drag.y - e.clientY) * .13)); }
       } else {
         const dy = e.clientY - drag.ly, dt = Math.max(4, e.timeStamp - drag.t);
         sc -= dy * (sc < 0 || sc > maxS() ? .4 : 1);
         vel = vel * .4 - dy / dt * 16.7 * .6;
-        lay();
+        dirty = true;
       }
+      run();
       drag.ly = e.clientY; drag.t = e.timeStamp;
     });
     const end = e => { if (!drag || e.pointerId !== drag.id) return; if (e.timeStamp - drag.t > 90) vel = 0; drag = null; tx = ty = 0; run(); };
@@ -3015,361 +3059,9 @@
     setTimeout(() => driveBackup(true), 8000);
   }
 
-  /* ---------- Ligne du temps plein écran (paysage) ---------- */
-  const TL = (() => {
-    const root = $('#tl'), stage = $('#tl-stage'), world = $('#tl-world');
-    const rt = $('#tl-retro'), rtPile = $('#rt-pile'), rtCap = $('#rt-cap'), rtEnd = $('#rt-end'), rtFill = $('#rt-bar i');
-    const SO = Plugins.ScreenOrientation;
-    const GAP = 160, PAD = 84, TAIL = 170;
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-    const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-    const dateLabel = e => (e.m != null ? `${MONTHS_FR[e.m]} ${e.y}` : String(e.y));
-    const pics = p => p.type !== 'video';
-    let evs = [], segs = [], W = 0, OFF = 0, SW = 0, SH = 0, AY = 0;
-    let act = -1, isOpen = false, ticking = false, rzT = 0;
-    let stopEls = [], arcEls = [], fillEl = null, bigCur = null;
-
-    async function collect() {
-      const list = datedTrips();
-      await Promise.all(list.map(async e => {
-        let ph = [];
-        try { ph = await PhotoDB.byCountry(e.c); } catch {}
-        const yr = ph.filter(p => new Date(p.date).getFullYear() === e.y).sort((a, b) => a.date - b.date);
-        e.ph = ph;
-        e.yr = yr;
-        e.n = ph.length;
-        e.m = yr.length ? new Date(yr[0].date).getMonth() : null;
-        e.cover = ph.find(p => p.fav && pics(p)) || yr.find(pics) || ph.find(pics) || ph[0] || null;
-        e.fan = (yr.length ? yr : ph).filter(p => pics(p) && p !== e.cover).slice(0, 2);
-      }));
-      return list.sort((a, b) => a.y - b.y || (a.m ?? 6) - (b.m ?? 6) || a.name.localeCompare(b.name, 'fr'));
-    }
-
-    function layout() {
-      const by = d3.group(evs, e => e.y);
-      let cx = OFF;
-      segs = [];
-      d3.range(evs[0].y, Math.max(evs[evs.length - 1].y, new Date().getFullYear()) + 1).forEach(y => {
-        const list = by.get(y) || [];
-        const w = list.length ? Math.max(300, (list.length - 1) * GAP + PAD * 2 + 40) : 90;
-        list.forEach((e, i) => {
-          const f = e.m != null ? (e.m + 0.5) / 12 : (i + 1) / (list.length + 1);
-          e.x = cx + PAD + f * (w - 2 * PAD);
-        });
-        for (let i = 1; i < list.length; i++) list[i].x = Math.max(list[i].x, list[i - 1].x + GAP);
-        let lim = cx + w - PAD;
-        for (let i = list.length - 1; i >= 0; i--) { list[i].x = Math.min(list[i].x, lim); lim = list[i].x - GAP; }
-        segs.push({ y, x0: cx, w, n: list.length });
-        cx += w;
-      });
-      W = cx + TAIL + OFF;
-      evs.forEach((e, i) => { e.i = i; });
-    }
-
-    function render() {
-      AY = Math.round(SH * 0.47);
-      world.style.width = `${W}px`;
-      let h = '';
-      segs.forEach((s, k) => {
-        h += `<div class="tl-seg${k % 2 ? ' alt' : ''}${s.n ? '' : ' empty'}" style="left:${s.x0}px;width:${s.w}px"><b class="tl-yl">${s.y}</b></div>`;
-        if (s.n) for (let m = 1; m < 12; m++) h += `<i class="tl-mt" style="left:${(s.x0 + PAD + (m / 12) * (s.w - 2 * PAD)).toFixed(1)}px;top:${AY}px"></i>`;
-        h += `<i class="tl-yt" style="left:${s.x0}px;top:${AY}px"></i>`;
-      });
-      const axisEnd = W - OFF - TAIL + 40;
-      h += `<div class="tl-axis" style="top:${AY}px;left:${OFF - 40}px;width:${axisEnd - OFF + 40}px"><i class="tl-axis-fill"></i></div>`
-        + `<i class="tl-arrowhead" style="left:${axisEnd}px;top:${AY}px"></i><span class="tl-today" style="left:${axisEnd - 24}px;top:${AY + 18}px">Aujourd'hui</span>`;
-      let paths = '';
-      for (let i = 0; i < evs.length - 1; i++) {
-        const a = evs[i].x, b = evs[i + 1].x, top = AY - 60, hg = Math.max(14, Math.min(AY - 100, 26 + (b - a) * 0.2));
-        paths += `<path class="tl-arc" d="M${a.toFixed(1)} ${top}Q${((a + b) / 2).toFixed(1)} ${(top - hg).toFixed(1)} ${b.toFixed(1)} ${top}"/>`;
-      }
-      h += `<svg class="tl-arcs" width="${W}" height="${AY}" viewBox="0 0 ${W} ${AY}">${paths}</svg>`;
-      h += evs.map((e, i) => `<div class="tl-stop" data-i="${i}" style="left:${e.x.toFixed(1)}px;top:${AY}px;--d:${Math.min(i, 10) * 60}ms"><div class="tl-in">`
-        + e.fan.map((_, k) => `<i class="tl-fan f${k}"></i>`).join('')
-        + `<span class="tl-bub"><img class="tl-fl" src="${flagSrc(e.c)}" alt=""><img class="tl-cv" alt=""></span><img class="tl-badge" src="${flagSrc(e.c)}" alt="">`
-        + `<span class="tl-lab"><b>${esc(e.name)}</b><small>${cap(dateLabel(e))}</small>${e.n ? `<em>${plural(e.n, 'souvenir')}</em>` : ''}</span></div></div>`).join('');
-      world.innerHTML = h;
-      stopEls = [...world.querySelectorAll('.tl-stop')];
-      arcEls = [...world.querySelectorAll('.tl-arc')];
-      fillEl = world.querySelector('.tl-axis-fill');
-      loadCovers();
-    }
-
-    const thumbInto = async (p, put) => {
-      let s = null;
-      try { s = await thumbSrc(p); } catch {}
-      if (s) put(s); else queueThumb(p, put);
-    };
-    async function loadCovers() {
-      for (const e of evs) {
-        if (!isOpen) return;
-        if (!e.src && e.cover) {
-          try { e.src = await thumbSrc(e.cover); } catch {}
-          if (!e.src) { queueThumb(e.cover, d => { e.src = d; if (isOpen) applyCover(e); }); continue; }
-        }
-        applyCover(e);
-      }
-    }
-    function applyCover(e) {
-      const el = stopEls[e.i];
-      if (!el || !e.src) return;
-      const img = el.querySelector('.tl-cv');
-      img.onload = () => el.classList.add('has');
-      img.src = e.src;
-    }
-    function loadFan(e) {
-      const el = stopEls[e.i];
-      if (!el || el.dataset.fan) return;
-      el.dataset.fan = 1;
-      const slots = el.querySelectorAll('.tl-fan');
-      e.fan.forEach((p, k) => thumbInto(p, s => { if (slots[k]) slots[k].style.backgroundImage = `url("${s}")`; }));
-    }
-
-    function onScroll() {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        if (!evs.length) return;
-        const cx = stage.scrollLeft + SW / 2;
-        let best = 0, bd = Infinity;
-        for (let i = 0; i < evs.length; i++) { const d = Math.abs(evs[i].x - cx); if (d < bd) { bd = d; best = i; } }
-        if (best !== act) setActive(best);
-        if (fillEl) fillEl.style.transform = `scaleX(${clamp((cx - OFF + 40) / (W - 2 * OFF - TAIL + 80), 0, 1).toFixed(4)})`;
-      });
-    }
-    stage.addEventListener('scroll', onScroll, { passive: true });
-
-    function setActive(i) {
-      const prev = act;
-      act = i;
-      if (stopEls[prev]) stopEls[prev].classList.remove('on');
-      stopEls[i].classList.add('on');
-      loadFan(evs[i]);
-      for (let k = Math.min(i, Math.max(prev, 0)); k < Math.max(i, prev); k++) if (arcEls[k]) arcEls[k].classList.toggle('done', k < i);
-      setBigYear(evs[i].y, prev < 0 || i > prev ? 1 : -1);
-      if (prev >= 0 && !playing) { try { navigator.vibrate && navigator.vibrate(6); } catch {} }
-    }
-
-    function setBigYear(y, dir) {
-      if (bigCur === y) return;
-      bigCur = y;
-      const box = $('#tl-bigyear');
-      box.querySelectorAll('span:not(.out)').forEach(s => {
-        s.style.setProperty('--dy', `${-dir * 40}%`);
-        s.classList.add('out');
-        setTimeout(() => s.remove(), 450);
-      });
-      const s = document.createElement('span');
-      s.textContent = y;
-      s.style.setProperty('--dy', `${dir * 40}%`);
-      box.appendChild(s);
-    }
-
-    const goTo = (i, smooth = true) => {
-      const e = evs[clamp(i, 0, evs.length - 1)], left = Math.round(e.x - SW / 2);
-      if (smooth) stage.scrollTo({ left, behavior: 'smooth' });
-      else stage.scrollLeft = left;
-    };
-
-    stage.addEventListener('click', ev => {
-      const st = ev.target.closest('.tl-stop');
-      if (!st || playing) return;
-      const i = +st.dataset.i;
-      if (i !== act) goTo(i);
-    });
-    stage.addEventListener('wheel', e => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); stage.scrollLeft += e.deltaY; }
-    }, { passive: false });
-    document.addEventListener('keydown', e => {
-      if (!isOpen || playing) return;
-      if (e.key === 'ArrowRight') goTo(act + 1);
-      else if (e.key === 'ArrowLeft') goTo(act - 1);
-      else if (e.key === 'Escape') close();
-    });
-    $('#tl-prev').onclick = () => goTo(act - 1);
-    $('#tl-next').onclick = () => goTo(act + 1);
-    $('#tl-close').onclick = () => close();
-
-    /* --- Rétrospective animée --- */
-    let playing = false, paused = false, runId = 0, urls = [];
-    const alive = id => id === runId && isOpen;
-    // attente qui s'arrête pendant la pause et s'annule si on quitte
-    const wait = (ms, id) => new Promise(res => {
-      let left = ms, last = performance.now();
-      const step = now => {
-        if (!alive(id)) return res(false);
-        if (!paused) left -= now - last;
-        last = now;
-        left <= 0 ? res(true) : requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-    const glide = (to, ms, id) => new Promise(res => {
-      const from = stage.scrollLeft;
-      let t = 0, last = performance.now();
-      const step = now => {
-        if (!alive(id)) return res(false);
-        if (!paused) t += now - last;
-        last = now;
-        const k = Math.min(1, t / ms);
-        stage.scrollLeft = from + (to - from) * d3.easeCubicInOut(k);
-        k < 1 ? requestAnimationFrame(step) : res(true);
-      };
-      requestAnimationFrame(step);
-    });
-    function best(e) {
-      const all = e.ph.filter(pics);
-      const out = all.filter(p => p.fav).slice(0, 4);
-      const pool = (e.yr.filter(pics).length ? e.yr.filter(pics) : all).filter(p => !out.includes(p));
-      const need = Math.min(4 - out.length, pool.length);
-      for (let k = 0; k < need; k++) out.push(pool[Math.floor((k + 0.5) * pool.length / need)]);
-      return out.sort((a, b) => a.date - b.date);
-    }
-    async function loadPic(p) {
-      let src = null;
-      try { src = await photoSrc(p); } catch {}
-      if (!src) { try { src = await thumbSrc(p); } catch {} }
-      if (!src) return null;
-      if (src.startsWith('blob:')) urls.push(src);
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = src;
-      try { await img.decode(); } catch { return null; }
-      return img;
-    }
-    const fmtDay = d => { d = new Date(isNaN(+d) ? d : +d); return `${d.getDate()} ${MONTHS_FR[d.getMonth()]} ${d.getFullYear()}`; };
-    async function showTrip(e, loading, id) {
-      rtPile.innerHTML = '';
-      rtCap.innerHTML = `<img class="rc-fl" src="${flagSrc(e.c)}" alt=""><b>${esc(e.name)}</b><span>${cap(dateLabel(e))}</span><small>${e.i + 1}${e.i ? 'e' : 'er'} voyage${e.n ? ` · ${plural(e.n, 'souvenir')}` : ''}</small>`;
-      rt.classList.remove('leave');
-      rt.classList.add('show');
-      const imgs = (await loading).filter(Boolean);
-      if (!alive(id)) return false;
-      for (let k = 0; k < imgs.length; k++) {
-        const f = document.createElement('figure');
-        const r = (k % 2 ? 1 : -1) * (3 + Math.random() * 4);
-        f.className = 'rt-pol';
-        f.style.cssText = `--r:${r.toFixed(1)}deg;--x:${((k % 2 ? 1 : -1) * (8 + k * 6)).toFixed(0)}px;--y:${(-k * 4).toFixed(0)}px`;
-        f.appendChild(imgs[k]);
-        const cap2 = document.createElement('figcaption');
-        cap2.textContent = fmtDay(imgs[k].dataset.d);
-        f.appendChild(cap2);
-        rtPile.appendChild(f);
-        if (!(await wait(k === imgs.length - 1 ? 2300 : 1700, id))) return false;
-      }
-      rt.classList.add('leave');
-      if (!(await wait(480, id))) return false;
-      rt.classList.remove('show', 'leave');
-      rtPile.innerHTML = '';
-      urls.forEach(u => URL.revokeObjectURL(u));
-      urls = [];
-      return wait(250, id);
-    }
-    const prep = e => Promise.all(best(e).map(async p => { const img = await loadPic(p); if (img) img.dataset.d = p.date; return img; }));
-    async function play() {
-      if (!evs.length) return;
-      const id = ++runId;
-      playing = true; paused = false;
-      root.classList.add('playing');
-      root.classList.remove('paused');
-      rt.classList.remove('show', 'leave', 'end');
-      rtFill.style.transform = 'scaleX(0)';
-      let next = prep(evs[0]);
-      for (let i = 0; i < evs.length; i++) {
-        const e = evs[i], loading = next;
-        rtFill.style.transform = `scaleX(${(i / evs.length).toFixed(4)})`;
-        if (!(await glide(e.x - SW / 2, i ? 1300 : 700, id))) return;
-        next = i + 1 < evs.length ? prep(evs[i + 1]) : null;
-        if (!(await wait(420, id))) return;
-        if (e.n && e.ph.some(pics)) { if (!(await showTrip(e, loading, id))) return; }
-        else if (!(await wait(1200, id))) return;
-      }
-      rtFill.style.transform = 'scaleX(1)';
-      const nc = new Set(evs.map(e => e.c)).size, y0 = evs[0].y, y1 = evs[evs.length - 1].y;
-      rtEnd.innerHTML = `<div class="re-flags">${evs.slice(-14).map((e, k) => `<img src="${flagSrc(e.c)}" alt="" style="--k:${k}">`).join('')}</div>`
-        + `<b>${plural(evs.length, 'voyage')} · ${plural(nc, 'pays').replace('payss', 'pays')}</b><span>${y0 === y1 ? y0 : `${y0} → ${y1}`}</span>`
-        + `<div class="re-btns"><button id="re-again">Revoir</button><button id="re-close">Terminer</button></div>`;
-      rt.classList.add('show', 'end');
-      $('#re-again').onclick = ev => { ev.stopPropagation(); play(); };
-      $('#re-close').onclick = ev => { ev.stopPropagation(); stopPlay(); };
-    }
-    function stopPlay() {
-      runId++;
-      playing = false; paused = false;
-      root.classList.remove('playing', 'paused');
-      rt.classList.remove('show', 'leave', 'end');
-      rtPile.innerHTML = '';
-      urls.forEach(u => URL.revokeObjectURL(u));
-      urls = [];
-    }
-    $('#tl-play').onclick = () => play();
-    $('#rt-close').onclick = ev => { ev.stopPropagation(); stopPlay(); };
-    rt.addEventListener('click', () => {
-      if (!playing || rt.classList.contains('end')) return;
-      paused = !paused;
-      root.classList.toggle('paused', paused);
-    });
-
-    function build(keepIdx) {
-      SW = stage.clientWidth;
-      SH = stage.clientHeight;
-      OFF = Math.round(SW / 2);
-      layout();
-      render();
-      act = -1;
-      goTo(keepIdx, false);
-      onScroll();
-      root.classList.add('ready');
-    }
-    window.addEventListener('resize', () => {
-      if (!isOpen || !root.classList.contains('ready')) return;
-      clearTimeout(rzT);
-      rzT = setTimeout(() => {
-        if (Math.abs(stage.clientWidth - SW) > 2 || Math.abs(stage.clientHeight - SH) > 2) build(Math.max(0, act));
-      }, 200);
-    });
-
-    async function open() {
-      const list = await collect();
-      if (!list.length) { toast('Ajoute l\'année de tes voyages sur la fiche d\'un pays pour créer ta ligne du temps'); return; }
-      evs = list;
-      isOpen = true;
-      act = -1; bigCur = null;
-      $('#tl-bigyear').innerHTML = '';
-      world.innerHTML = '';
-      const y0 = evs[0].y, y1 = evs[evs.length - 1].y;
-      $('#tl-sub').textContent = `${plural(evs.length, 'voyage')} · ${y0 === y1 ? y0 : `${y0} → ${y1}`}`;
-      root.classList.remove('ready');
-      root.classList.add('show');
-      document.body.classList.add('tl-on');
-      try { if (SO) await SO.lock({ orientation: 'landscape' }); } catch {}
-      try { Plugins.StatusBar && Plugins.StatusBar.hide(); } catch {}
-      await new Promise(r => setTimeout(r, SO ? 450 : 30));
-      if (isOpen) build(0);
-    }
-    async function close() {
-      if (!isOpen) return;
-      stopPlay();
-      isOpen = false;
-      root.classList.remove('show', 'ready');
-      document.body.classList.remove('tl-on');
-      try { if (SO) await SO.unlock(); } catch {}
-      try { Plugins.StatusBar && Plugins.StatusBar.show(); } catch {}
-      setTimeout(() => { if (!isOpen) world.innerHTML = ''; }, 300);
-      globe.dirty = true;
-    }
-    const back = () => (playing ? stopPlay() : close());
-    $('#frise').addEventListener('click', () => open());
-    $('#pp-retro').addEventListener('click', async () => { await open(); if (isOpen) play(); });
-    return { open, close, back, isOpen: () => isOpen };
-  })();
-
   /* ---------- Bouton retour Android ---------- */
   try {
     Plugins.App && Plugins.App.addListener('backButton', () => {
-      if (TL.isOpen() && !pvOpen() && !galleryOpen()) return TL.back();
       if ($('#confirm').classList.contains('show')) return closeConfirm(false);
       if (cpOpen()) return closeColor();
       if ($('#onboard').classList.contains('show')) { if (!onboardFirst) closeOnboard(); return; }
