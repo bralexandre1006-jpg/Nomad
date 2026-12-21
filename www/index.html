@@ -66,22 +66,8 @@
 
     <!-- DRAPEAUX -->
     <section class="view" data-view="flags">
-      <header class="topbar">
-        <div><h1>Drapeaux</h1></div>
-        <span class="chip-count"><b data-n></b>/<i data-total></i></span>
-        <div class="fsearch" id="fsearch">
-          <button class="fs-btn" id="fs-btn" aria-label="Rechercher un drapeau"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
-          <input id="fs-input" type="search" placeholder="Rechercher un drapeau" autocomplete="off">
-          <button class="fs-x" id="fs-x" aria-label="Fermer la recherche"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-        </div>
-      </header>
-      <div class="filters" data-filter-group="flags">
-        <button class="pill active" data-filter="all">Tous</button>
-        <button class="pill" data-filter="visited">Débloqués</button>
-        <button class="pill" data-filter="todo">À découvrir</button>
-      <button class="pill" data-filter="wish">En projet</button>
-      </div>
-      <div class="scroll"><div id="flag-grid" class="flag-grid"></div></div>
+      <div class="cl" id="cl"></div>
+      <header class="topbar cl-top"><h1>Collections</h1><span id="cl-count"></span></header>
     </section>
 
     <!-- RÉGLAGES -->
@@ -143,7 +129,7 @@
     <span class="tab-ind" aria-hidden="true"></span>
     <button class="tab active" data-tab="map" aria-label="Carte"><i><svg viewBox="0 0 24 24"><path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></i></button>
     <button class="tab" data-tab="passport" aria-label="Passeport"><i><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="3"/><path d="M9 16h6"/></svg></i></button>
-    <button class="tab" data-tab="flags" aria-label="Drapeaux"><i><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg></i></button>
+    <button class="tab" data-tab="flags" aria-label="Collections"><i><svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="12" rx="2.5"/><path d="M6 6h12M8 3h8"/></svg></i></button>
     <button class="tab" data-tab="settings" aria-label="Profil"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></i></button>
   </nav>
 

@@ -273,7 +273,7 @@
     plan.redraw();
     if (sheet.code === code) renderSheetHead();
     applyListFilter();
-    applyFlagFilter();
+    cards.render();
   }
 
   /* ---------- Navigation ---------- */
@@ -284,7 +284,7 @@
     $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === view));
     $$('.tab').forEach((t, i) => { t.classList.toggle('active', t.dataset.tab === view); if (t.dataset.tab === view) $('#tabbar').style.setProperty('--i', i); });
     squash($('#tabbar'));
-    if (view === 'flags') buildFlags();
+    cards.toggle(view === 'flags');
     if (view === 'passport') { renderPassport(); ppGlobe.start(); carousel.start(); }
     syncMode();
   }
@@ -1218,65 +1218,223 @@
     save();
     if (sheet.code === code) renderSheetHead();
     globe.dirty = true; plan.redraw();
-    applyListFilter(); applyFlagFilter();
+    applyListFilter();
   }
   $('#wish-btn').onclick = () => toggleWish(sheet.code);
 
-  /* ---------- Drapeaux ---------- */
-  const filters = { flags: 'all', list: 'all' };
+  /* ---------- Filtres de la recherche ---------- */
+  const filters = { list: 'all' };
   $$('[data-filter-group]').forEach(group => {
     group.addEventListener('click', e => {
       const b = e.target.closest('[data-filter]');
       if (!b) return;
       filters[group.dataset.filterGroup] = b.dataset.filter;
       $$('.pill', group).forEach(p => p.classList.toggle('active', p === b));
-      group.dataset.filterGroup === 'flags' ? applyFlagFilter() : applyListFilter();
+      applyListFilter();
     });
   });
   const passes = (code, f) => f === 'all' || (f === 'wish' ? isWish(code) : (f === 'visited') === isVisited(code));
 
-  let flagsBuilt = false;
-  function buildFlags() {
-    if (flagsBuilt) return;
-    flagsBuilt = true;
-    const grid = $('#flag-grid');
-    const tile = c => `<button class="flag${isVisited(c.c) ? ' visited' : ''}" data-c="${c.c}"><img src="${flagSrc(c.c)}" alt="" loading="lazy" decoding="async"><span>${esc(c.name)}</span></button>`;
-    // régions et îles qui ont leur propre drapeau (Sicile, Canaries, Groenland…)
-    const regs = SUBS.filter(sb => GEO.has(sb.c) && sb.f !== sb.p.toLowerCase());
-    // un archipel qui partage un drapeau (îles Canaries) = une seule tuile
-    const groups = new Map(), singles = [];
-    regs.forEach(sb => { if (sb.g) { if (!groups.has(sb.g)) groups.set(sb.g, []); groups.get(sb.g).push(sb); } else singles.push(sb); });
-    const gtile = (g, list) => `<button class="flag" data-g="${esc(g)}" data-members="${list.map(x => x.c).join(',')}"><img src="flags/${list[0].f}.svg" alt="" loading="lazy" decoding="async"><span>${esc(g)}</span></button>`;
-    grid.innerHTML = COUNTRIES.map(tile).join('')
-      + '<h4 class="flag-sec" id="flag-sec">Régions et îles</h4>'
-      + [...groups].map(([g, list]) => gtile(g, list)).join('') + singles.map(tile).join('');
-    grid.addEventListener('click', e => {
-      const g = e.target.closest('[data-g]');
-      if (g) { openFinder(); $('#search').value = g.dataset.g; applyListFilter(); return; }
-      const b = e.target.closest('[data-c]'); b && openSheet(b.dataset.c);
+  /* ---------- Collections : cartes des pays visités ---------- */
+  const cards = (() => {
+    const box = $('#cl'), view = box.parentNode, STEP = 62, PILE = 12;
+    const hues = new Map(), shapes = new Map();
+    let list = [], els = [], key = null, op = -1, sc = 0, vel = 0, drag = null, raf = 0, animT = 0, on = false;
+    let TOP = 84, H = 777, W = 345, CH = 480, tx = 0, ty = 0, cx = 0, cy = 0;
+
+    // couleur de la carte : teinte vive du drapeau, de préférence différente de celle qui touche le bas
+    function hueOf(img) {
+      const w = 64, h = 48, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      const bins = new Map(), low = new Map();
+      try {
+        g.drawImage(img, 0, 0, w, h);
+        const px = g.getImageData(0, 0, w, h).data;
+        for (let i = 0; i < px.length; i += 4) {
+          const c = d3.hsl(d3.rgb(px[i], px[i + 1], px[i + 2]));
+          const sat = c.l > .93 || c.l < .07 || !(c.s > .25) ? 0 : c.s * (1 - Math.abs(2 * c.l - 1));
+          if (sat < .15) continue;
+          const k = Math.round(c.h / 24) % 15, b = bins.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+          b.n++; b.r += px[i]; b.g += px[i + 1]; b.b += px[i + 2]; bins.set(k, b);
+          if (i >= px.length - w * 8) low.set(k, (low.get(k) || 0) + 1);
+        }
+      } catch {}
+      let best = null, top = 0;
+      bins.forEach((b, k) => { const v = Math.sqrt(b.n) * ((low.get(k) || 0) > w ? .08 : 1); if (b.n > 16 && v > top) { top = v; best = b; } });
+      if (!best) return '#2B2B2E';
+      const c = d3.hsl(d3.rgb(best.r / best.n, best.g / best.n, best.b / best.n));
+      const warm = c.h > 38 && c.h < 75;
+      c.s = Math.min(.82, c.s); c.l = Math.max(.24, Math.min(warm ? .33 : .37, c.l));
+      return c.formatHex();
+    }
+    // contour : terre principale et îles voisines, sans les territoires lointains
+    function shapeOf(code) {
+      if (shapes.has(code)) return shapes.get(code);
+      const polys = GEO.get(code).feats.flatMap(f => f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : []);
+      let d = '';
+      if (polys.length) {
+        const P = polys.map(c => ({ type: 'Polygon', coordinates: c })), ar = P.map(q => d3.geoArea(q)), mx = Math.max(...ar), ctr = d3.geoCentroid(P[ar.indexOf(mx)]);
+        const G = { type: 'MultiPolygon', coordinates: polys.filter((c, i) => ar[i] === mx || (ar[i] > mx * .02 && d3.geoDistance(ctr, d3.geoCentroid(P[i])) < .3)) };
+        d = d3.geoPath(d3.geoAzimuthalEqualArea().rotate([-ctr[0], -ctr[1]]).fitExtent([[8, 8], [309, 142]], G))(G) || '';
+      }
+      shapes.set(code, d);
+      return d;
+    }
+    function collect() {
+      const seen = new Set(), regs = [];
+      SUBS.forEach(sb => {
+        if (!isVisited(sb.c) || !GEO.has(sb.c) || sb.f === sb.p.toLowerCase() || (sb.g && seen.has(sb.g))) return;
+        if (sb.g) seen.add(sb.g);
+        regs.push(sb.c);
+      });
+      return visitedList().filter(c => GEO.has(c)).concat(regs)
+        .sort((a, b) => (state.years[b] || 0) - (state.years[a] || 0) || state.visited[b] - state.visited[a]);
+    }
+    function infos(c) {
+      const nv = (state.cities[c] || []).length, np = photoCounts[c] || 0, h = state.home && GEO.get(state.home);
+      const cell = (v, l) => `<span><b>${v}</b><small>${l}</small></span>`;
+      const km = h ? Math.round(d3.geoDistance(h.center, GEO.get(c).center) * 6371) : 0;
+      return cell(nv, nv > 1 ? 'villes' : 'ville') + cell(np, np > 1 ? 'photos' : 'photo')
+        + (!h ? '' : c === state.home ? cell('Ici', 'chez toi') : cell(km.toLocaleString('fr-FR'), 'km de chez toi'));
+    }
+    function measure() {
+      const bar = $('#tabbar');
+      TOP = view.querySelector('.cl-top').offsetHeight + 6;
+      H = bar.offsetTop;
+      W = Math.min(420, view.clientWidth - 48);
+      CH = Math.round(Math.min(W * 1.391, H - TOP - 52));
+      box.style.setProperty('--w', W + 'px'); box.style.setProperty('--h', CH + 'px');
+    }
+    const maxS = () => Math.max(0, (list.length - 1) * STEP + CH * .48 + 6 - (H - TOP));
+    function need(i) {
+      const el = els[i];
+      if (!el.img) {
+        el.img = el.querySelector('img');
+        el.img.onload = () => { const c = list[i]; if (!hues.has(c)) hues.set(c, hueOf(el.img)); el.style.setProperty('--c', hues.get(c)); };
+        el.img.src = flagSrc(list[i]);
+      }
+      if (!el.shp && (i === op || i === list.length - 1)) { el.shp = 1; el.querySelector('path').setAttribute('d', shapeOf(list[i])); }
+    }
+    function lay() {
+      const seen = i => { const y = i * STEP - sc; return y > -440 && y < H - TOP + 110; };
+      let pile = [];
+      if (op >= 0) {
+        pile = els.map((_, i) => i).filter(i => i !== op && seen(i));
+        while (pile.length > PILE) pile[0] < op && op - pile[0] > pile[pile.length - 1] - op ? pile.shift() : pile.pop();
+      }
+      const py = Math.max(TOP + 6 + CH + 22, H - 113);
+      els.forEach((el, i) => {
+        let y, s = 1, vis = true;
+        if (op < 0) {
+          y = i * STEP - sc; vis = seen(i);
+          if (y < 0) { s = Math.max(.86, 1 + y / 1600); y = Math.max(-26, y * .07); }
+          y += TOP;
+        } else if (i === op) y = TOP + 6;
+        else { const k = pile.indexOf(i); vis = k >= 0; y = vis ? py + k * Math.min(9, 96 / pile.length) : H + 160; s = .94 + .06 * k / pile.length; }
+        if (vis) need(i);
+        el.style.visibility = vis ? 'visible' : 'hidden';
+        el.style.transform = `translate3d(0,${y}px,0) scale(${s})`;
+      });
+    }
+    function anim(ms, delay) {
+      if (calm.matches) return;
+      els.forEach((el, i) => { el.style.transitionDelay = delay(i) + 'ms'; el.classList.add('an'); });
+      clearTimeout(animT);
+      animT = setTimeout(() => els.forEach(el => { el.style.transitionDelay = ''; el.classList.toggle('an', false); }), ms);
+    }
+    function open(i) {
+      const o = op, ref = i >= 0 ? i : o;
+      anim(1000, k => k === ref ? 0 : Math.min(10, Math.abs(k - ref)) * 12);
+      op = i; vel = tx = ty = cx = cy = 0;
+      if (o >= 0 && els[o]) els[o].firstChild.style.transform = '';
+      if (i >= 0) { need(i); void els[i].offsetWidth; }
+      els.forEach((el, k) => { el.classList.toggle('op', k === i); el.setAttribute('aria-expanded', k === i); });
+      lay(); run();
+    }
+    function render() {
+      if (!on) return;
+      const l = collect(), was = op >= 0 ? list[op] : null;
+      const k = l.map(c => [c, state.years[c], (state.cities[c] || []).length, photoCounts[c]].join(':')).join() + state.home;
+      if (k === key) return;
+      key = k; list = l;
+      $('#cl-count').textContent = l.length || '';
+      box.innerHTML = l.length ? l.map((c, i) => {
+        const o = info(c);
+        return `<button class="cl-k" style="z-index:${i + 1};--c:${hues.get(c) || '#2B2B2E'}" aria-expanded="false"><span class="cl-in"><span class="cl-art"><img alt="" draggable="false"></span><span class="cl-h"><b>${esc(o.g || o.name)}</b><small>${state.years[c] || ''}</small></span><svg viewBox="0 0 317 150"><path pathLength="1"/></svg><span class="cl-inf">${infos(c)}</span><i class="cl-hol"></i><i class="cl-gl"></i></span></button>`;
+      }).join('') : '<div class="cl-empty"><b>Aucune carte pour l\'instant</b><small>Marque un pays comme visité sur le globe pour débloquer sa carte.</small></div>';
+      els = [...box.querySelectorAll('.cl-k')];
+      clearTimeout(animT);
+      op = was ? list.indexOf(was) : -1;
+      measure();
+      sc = Math.max(0, Math.min(maxS(), sc));
+      if (op >= 0) els[op].classList.add('op');
+      lay(); run();
+    }
+    function toggle(v) {
+      if (!v) { if (on) { on = false; drag = null; if (op >= 0) { els[op].classList.toggle('op', false); els[op].firstChild.style.transform = ''; op = -1; } } return; }
+      on = true; sc = vel = 0; render(); measure(); lay();
+      if (calm.matches || !els.length) return;
+      const shown = els.filter(el => el.style.visibility === 'visible');
+      clearTimeout(animT);
+      els.forEach(el => el.classList.toggle('an', false));
+      shown.forEach((el, i) => { el.style.transform = `translate3d(${i % 2 ? 60 : -60}px,${H + 120}px,0) rotate(${i % 2 ? 9 : -9}deg)`; });
+      void box.offsetWidth;
+      anim(850 + shown.length * 45, i => i * 45);
+      lay();
+    }
+    const run = () => { if (!raf) raf = requestAnimationFrame(tick); };
+    function tick(t) {
+      raf = 0;
+      if (!on) return;
+      let more = false;
+      if (op < 0 && !drag) {
+        const m = maxS(), b = sc < 0 ? -sc : sc > m ? m - sc : 0;
+        if (Math.abs(vel) > .1 || Math.abs(b) > .3) { sc += vel; vel *= .95; if (b) { sc += b * .16; vel *= .7; } lay(); more = true; }
+      }
+      if (op >= 0 && !calm.matches) {
+        more = true;
+        if (!sheet.open && !document.hidden) {
+          const sw = drag ? 0 : 1, el = els[op];
+          cx += (tx + sw * Math.sin(t / 1100) * 7 - cx) * .12; cy += (ty + sw * Math.cos(t / 1400) * 4 - cy) * .12;
+          el.firstChild.style.transform = `rotateX(${cy}deg) rotateY(${cx}deg)`;
+          el.style.setProperty('--hx', 9 - cx * 1.4 + '%'); el.style.setProperty('--hy', cy * 1.2 + '%');
+        }
+      }
+      if (more) run();
+    }
+    box.addEventListener('pointerdown', e => {
+      if (drag) return;
+      const c = e.target.closest('.cl-k');
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ly: e.clientY, t: e.timeStamp, i: c ? els.indexOf(c) : -1, mv: 0 };
+      if (Math.abs(vel) > 2) box.moved = true; else box.moved = false;
+      vel = 0;
     });
-    applyFlagFilter();
-  }
-  const fsNorm = v => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  $('#fs-btn').onclick = () => { $('#fsearch').classList.add('open'); setTimeout(() => $('#fs-input').focus(), 260); };
-  $('#fs-x').onclick = () => { $('#fs-input').value = ''; $('#fsearch').classList.remove('open'); $('#fs-input').blur(); applyFlagFilter(); };
-  $('#fs-input').addEventListener('input', () => applyFlagFilter());
-  function applyFlagFilter() {
-    if (!flagsBuilt) return;
-    $$('#flag-grid .flag').forEach(el => {
-      if (el.dataset.g) {
-        const m = el.dataset.members.split(',');
-        const any = m.some(isVisited);
-        el.classList.toggle('visited', any);
-        const f = filters.flags;
-        el.hidden = !(f === 'all' || (f === 'visited' && any) || (f === 'todo' && !any) || (f === 'wish' && m.some(isWish)));
-      } else el.hidden = !passes(el.dataset.c, filters.flags);
+    box.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.mv = Math.max(drag.mv, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+      if (drag.mv < 7) return;
+      if (!box.moved || !drag.cap) { box.moved = drag.cap = true; try { box.setPointerCapture(e.pointerId); } catch {} }
+      if (op >= 0) {
+        if (drag.i === op) { tx = Math.max(-24, Math.min(24, (e.clientX - drag.x) * .16)); ty = Math.max(-20, Math.min(20, (drag.y - e.clientY) * .13)); }
+      } else {
+        const dy = e.clientY - drag.ly, dt = Math.max(4, e.timeStamp - drag.t);
+        sc -= dy * (sc < 0 || sc > maxS() ? .4 : 1);
+        vel = vel * .4 - dy / dt * 16.7 * .6;
+        lay();
+      }
+      drag.ly = e.clientY; drag.t = e.timeStamp;
     });
-    const q = fsNorm($('#fs-input').value);
-    if (q) $$('#flag-grid .flag').forEach(el => { if (!el.hidden && !fsNorm(el.textContent).includes(q)) el.hidden = true; });
-    const sec = $('#flag-sec');
-    if (sec) sec.hidden = !$$('#flag-grid .flag').some(el => (el.dataset.g || SUBMAP.has(el.dataset.c)) && !el.hidden);
-  }
+    const end = e => { if (!drag || e.pointerId !== drag.id) return; if (e.timeStamp - drag.t > 90) vel = 0; drag = null; tx = ty = 0; run(); };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+    box.addEventListener('click', e => {
+      if (box.moved) { box.moved = false; return; }
+      const el = e.target.closest('.cl-k');
+      if (op >= 0) { el === els[op] && e.clientY > el.querySelector('.cl-inf').getBoundingClientRect().top - 6 ? openSheet(list[op]) : open(-1); return; }
+      if (el) { if (navigator.vibrate) navigator.vibrate(8); open(els.indexOf(el)); }
+    });
+    window.addEventListener('resize', () => { if (on) { measure(); sc = Math.max(0, Math.min(maxS(), sc)); lay(); } });
+    return { render, toggle, close: () => op >= 0 && (open(-1), true) };
+  })();
 
   /* ---------- Recherche ---------- */
   let listBuilt = false;
@@ -1315,6 +1473,7 @@
       const n = photoCounts[el.dataset.ph] || 0;
       el.textContent = n ? `${n} photo${n > 1 ? 's' : ''}` : '';
     });
+    cards.render();
     renderPassport();
   }
   const finderOpen = () => $('#finder').classList.contains('show');
@@ -3218,6 +3377,7 @@
       if (placing) return stopPlacing();
       if (finderOpen()) return closeFinder();
       if (sheet.open) return closeSheet();
+      if (current === 'flags' && cards.close()) return;
       if (current !== 'map') return show('map');
       Plugins.App.exitApp();
     });
