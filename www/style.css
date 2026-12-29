@@ -1408,17 +1408,17 @@ button.row:active { background: var(--surface-2); }
 #vt-add svg { width: 22px; height: 22px; }
 #vt-list { padding: 6px 20px calc(var(--safe-bottom) + 120px); }
 .vcard, .vhero { position: relative; display: block; width: 100%; overflow: hidden; color: #fff; text-align: left; transform-origin: 0 0; }
-.vcard { height: 400px; border-radius: 30px; margin-bottom: 22px; }
+.vcard { height: 372px; border-radius: 30px; margin-bottom: 22px; }
 .vcard:active { scale: .975; }
 .vcard { transition: scale .3s var(--out); }
 .vcard > img, .vhero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.view.active .vcard > img { animation: vdrift 14s ease-in-out infinite alternate; }
-@keyframes vdrift { from { transform: scale(1.02); } to { transform: scale(1.12) translateX(-2%); } }
+@supports (animation-timeline: view()) { .vcard > img { animation: vdrift linear both; animation-timeline: view(); } }
+@keyframes vdrift { from { transform: scale(1.16) translateY(-5%); } to { transform: scale(1.16) translateY(5%); } }
 .vsh { position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.3), rgba(0,0,0,.02) 30%, rgba(0,0,0,.34) 54%, rgba(0,0,0,.86)); }
 .vhd { position: absolute; left: 24px; right: 24px; bottom: 24px; text-shadow: 0 2px 14px rgba(0,0,0,.45); }
 .vhd > b { display: block; margin-top: 12px; font-size: 32px; font-weight: 700; letter-spacing: -.9px; line-height: 1.08; }
 .vhd > small { display: block; margin-top: 5px; font-size: 17px; font-weight: 500; }
-.vnum { display: flex; align-items: flex-end; gap: 9px; font-size: 96px; font-weight: 800; letter-spacing: -5px; line-height: .86; }
+.vnum { display: flex; align-items: flex-end; gap: 9px; font-size: 84px; font-weight: 800; letter-spacing: -4px; line-height: .86; }
 .vnum em { max-width: 130px; padding-bottom: 7px; font-style: normal; font-size: 20px; font-weight: 600; letter-spacing: -.2px; line-height: 1.12; }
 .vroll { display: inline-flex; overflow: hidden; padding: 4px 5px 4px 0; font-variant-numeric: tabular-nums; }
 .vroll i { font-style: normal; }
@@ -1453,44 +1453,45 @@ button.row:active { background: var(--surface-2); }
 #vd { position: absolute; inset: 0; z-index: 4; display: none; }
 #vd.on { display: block; } #vd.out { pointer-events: none; }
 .vd-bg { position: absolute; inset: 0; background: var(--bg); }
-.vd-sc { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: calc(var(--safe-bottom) + 120px); }
-.vhero { height: calc(400px * var(--vk, 1.11)); }
-.vd-in { position: relative; padding: 26px 24px 0; }
-.vd-in section { margin-top: 48px; }
-.vd-in h2 { margin: 0 0 18px; font-size: 26px; font-weight: 700; letter-spacing: -.8px; }
-.rv { opacity: 0; transform: translateY(44px); transition: opacity .6s var(--out), transform .75s var(--out); }
-.rv.in { opacity: 1; transform: none; }
-.vbar { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: calc(var(--safe-top) + 92px); padding-top: calc(var(--safe-top) + 24px); text-align: center; font-size: 19px; font-weight: 700; background: linear-gradient(var(--bg) 74%, color-mix(in srgb, var(--bg) 0%, transparent)); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.vd-sc { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: calc(var(--safe-bottom) + 40px); }
+.vhero { height: calc(372px * var(--vk, 1.11)); }
+.vd-in { position: relative; padding: 0 24px; }
+.vd-in section { margin-top: 36px; }
+.vh { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 14px; } .vh h2 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.7px; line-height: 1.15; }
+.vh button { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; transition: transform .35s var(--spring); } .vh button:active { transform: scale(.84) rotate(90deg); } .vh svg { width: 21px; height: 21px; stroke-width: 2.2; }
+.vbar { position: absolute; left: 0; right: 0; top: 0; z-index: 2; height: calc(var(--safe-top) + 74px); padding-top: calc(var(--safe-top) + 24px); text-align: center; font-size: 19px; font-weight: 700; background: linear-gradient(var(--bg) 74%, color-mix(in srgb, var(--bg) 0%, transparent)); opacity: 0; pointer-events: none; transition: opacity .25s; }
 .vbar.on { opacity: 1; }
 #vd.out .vbar, #vd.out .vbk { opacity: 0; }
 .vbk { position: absolute; z-index: 3; left: 18px; top: calc(var(--safe-top) + 14px); width: 46px; height: 46px; border-radius: 50%; background: rgba(14,14,16,.74); color: #fff; display: grid; place-items: center; animation: fade .4s .25s both; }
 .vbk svg { width: 22px; height: 22px; stroke-width: 2.2; }
-.vdays { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 20px; }
+.vdays { position: relative; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 20px; }
 .vdays button { flex: 1 0 64px; height: 98px; border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted); transition: background .3s, color .3s, transform .3s var(--spring); }
 .vdays button:active { transform: scale(.92); }
 .vdays small { font-size: 14px; font-weight: 500; } .vdays b { font-size: 25px; font-weight: 700; letter-spacing: -.6px; line-height: 1.1; color: var(--ink); }
 .vdays i { width: 6px; height: 6px; border-radius: 50%; } .vdays i.has { background: var(--accent); }
-.vdays .on { background: var(--ink); color: var(--bg); } .vdays .on b { color: var(--bg); }
-.vwx { position: relative; margin-top: 20px; min-height: 236px; padding: 26px; border-radius: 32px; overflow: hidden; color: #fff; background: #2B3442; display: flex; align-items: center; }
-.vwx.k-s { background: #2467B8; } .vwx.k-m { background: #33639C; } .vwx.k-c { background: #4A5667; } .vwx.k-r { background: #2C4562; } .vwx.k-t { background: #30304E; } .vwx.k-n { background: #5C7A98; } .vwx.k-x { background: var(--surface); color: var(--ink); min-height: 120px; }
-.vwx > div { position: relative; z-index: 1; animation: vin .5s var(--out) both; }
+.vdays button { position: relative; z-index: 1; } .vdays .on { color: var(--bg); } .vdays b { transition: color .3s; } .vdays .on b { color: var(--bg); }
+.vdays .vpill { position: absolute; left: 0; top: 0; width: 64px; height: 100%; border-radius: 24px; background: var(--ink); transition: translate .5s var(--out); }
+.vwx { position: relative; margin-top: 14px; min-height: 186px; padding: 22px 24px; border-radius: 30px; transition: background-color .5s; overflow: hidden; color: #fff; background: #2B3442; display: flex; align-items: center; }
+.vwx.k-s { background: #2467B8; } .vwx.k-m { background: #33639C; } .vwx.k-c { background: #4A5667; } .vwx.k-r { background: #2C4562; } .vwx.k-t { background: #30304E; } .vwx.k-n { background: #5C7A98; } .vwx.k-x { background: var(--surface); color: var(--ink); min-height: 186px; }
+.vwx > div { position: relative; z-index: 1; animation: vday .5s var(--out) both; } @keyframes vday { from { opacity: 0; transform: translateX(var(--dx, 0px)); } }
 @keyframes vin { from { opacity: 0; transform: translateY(18px); } }
 .vwx small { display: block; font-size: 16px; font-weight: 500; } .vwx small::first-letter { text-transform: uppercase; }
-.vwx strong { display: block; margin: 8px 0 8px -3px; font-size: 92px; font-weight: 700; letter-spacing: -5px; line-height: .92; }
+.vwx strong { display: block; margin: 8px 0 8px -3px; font-size: 74px; font-weight: 700; letter-spacing: -4px; line-height: .92; }
 .vwx b { display: block; font-size: 20px; font-weight: 600; } .vwx .wait { margin-top: 6px; font-weight: 500; color: var(--muted); }
 .vwx span { font-size: 16px; opacity: .85; }
-.wx { position: absolute; right: 4px; top: 50%; width: 190px; height: 190px; margin-top: -95px; animation: vwin .8s var(--spring) both; }
+.wx { position: absolute; right: 4px; top: 50%; width: 164px; height: 164px; margin-top: -82px; animation: vwin .8s var(--spring) both; }
 @keyframes vwin { from { opacity: 0; transform: translateX(50px) scale(.7); } }
 .w-ray { transform-origin: 32px 32px; animation: vspin 22s linear infinite; } @keyframes vspin { to { transform: rotate(360deg); } }
 .w-cl { animation: vfloat 4.5s ease-in-out infinite alternate; } @keyframes vfloat { from { transform: translateX(-2px); } to { transform: translateX(3px); } }
 .w-dr { animation: vfall 1.05s linear infinite; animation-delay: var(--d); } @keyframes vfall { 0% { transform: translateY(-6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translate(-3px, 12px); opacity: 0; } }
 .w-bolt { animation: vbolt 3s linear infinite; } @keyframes vbolt { 0%, 72%, 80%, 100% { opacity: 1; } 76%, 84% { opacity: .15; } }
+.vhab:empty { display: none; }
 .vhab { margin: 14px 4px 0; color: var(--muted); font-size: 15.5px; line-height: 1.4; }
 .vsp { display: block; width: calc(100% + 28px); height: 210px; margin: -8px -14px 20px; border-radius: 20px; object-fit: cover; background: var(--surface-2); }
 .vsp.sk { animation: vpulse 1.2s ease-in-out infinite alternate; }
 .vact { position: relative; display: flex; gap: 18px; padding-bottom: 28px; }
-.vact:not(:nth-last-child(2))::before { content: ""; position: absolute; left: 15px; top: 40px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--surface-2); transform-origin: top; }
-.sw .vact { animation: vin .5s var(--out) both; animation-delay: calc(var(--n) * .07s); }
+.vact:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 40px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--surface-2); transform-origin: top; }
+.sw .vact { animation: vday .5s var(--out) both; animation-delay: calc(var(--n) * .07s); }
 .sw .vact::before { animation: vgrow .5s var(--out) both; animation-delay: calc(.2s + var(--n) * .07s); } @keyframes vgrow { from { transform: scaleY(0); } }
 .vck { flex: none; width: 32px; height: 32px; margin-top: 7px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); display: grid; place-items: center; transition: background .25s, box-shadow .25s, transform .45s var(--spring); position: relative; }
 .vck::after { content: ""; position: absolute; inset: -9px; }
@@ -1504,15 +1505,15 @@ button.row:active { background: var(--surface-2); }
 .vtk-a span { flex: 1 1 0; min-width: 0; } .vtk-a span:last-child { text-align: right; }
 .vtk-a b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -1px; font-variant-numeric: tabular-nums; } .vtk-a small { display: block; font-size: 15px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vtk-p { flex: none; width: 104px; height: 38px; margin-top: -20px; stroke: var(--surface-3); stroke-width: 2.500; } .vtk-p circle { fill: var(--accent); stroke: none; }
-.vtk-p path { stroke-dasharray: 1; stroke-dashoffset: 1; } .in .vtk-p path { animation: vdraw 1.5s var(--out) .25s forwards; }
-.vtk-f { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -34px 0 0 -12px; color: var(--accent); opacity: 0; } .in .vtk-f { animation: vfly 1.5s var(--out) .25s both; }
+.vtk-p path { stroke-dasharray: 1; stroke-dashoffset: 1; } .vpane.on .vtk-p path { animation: vdraw 1.5s var(--out) .25s forwards; }
+.vtk-f { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -34px 0 0 -12px; color: var(--accent); opacity: 0; } .vpane.on .vtk-f { animation: vfly 1.5s var(--out) .25s both; }
 .vf-pl { width: 24px; height: 24px; fill: currentColor; stroke: none; }
 @keyframes vfly { from { opacity: 0; transform: translate(-44px, 22px) rotate(38deg); } 30% { opacity: 1; } to { opacity: 1; transform: rotate(90deg); } }
 .vtk-b { display: flex; justify-content: space-between; gap: 12px; margin: 0 24px; padding: 18px 0 22px; border-top: 2px dashed var(--surface-3); font-size: 16px; color: var(--muted); } .vtk-b span::first-letter { text-transform: uppercase; } .vtk-b b { color: var(--ink); font-weight: 600; }
 .vtk::before, .vtk::after { content: ""; position: absolute; bottom: 52px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); } .vtk::before { left: -11px; } .vtk::after { right: -11px; }
 .vstay { margin-bottom: 16px; padding: 22px; border-radius: 28px; background: var(--surface); }
-.vstay > button { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; } .vstay > button svg { width: 34px; height: 34px; flex: none; color: var(--accent); }
-.vstay span { min-width: 0; overflow-wrap: anywhere; } .vstay b { display: block; font-size: 19px; font-weight: 600; } .vstay small { font-size: 15.5px; color: var(--muted); } .vstay .vbtn { margin-top: 20px; }
+.vstay > button:not(.vbtn) { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; } .vstay > button:not(.vbtn) svg { width: 34px; height: 34px; flex: none; color: var(--accent); }
+.vstay span { min-width: 0; overflow-wrap: anywhere; } .vstay b { display: block; font-size: 19px; font-weight: 600; } .vstay small { font-size: 15.5px; color: var(--muted); } .vstay .vbtn { margin-top: 20px; } .vstay .vbtn.no { min-height: 44px; margin: 6px 0 -8px; }
 
 #vw { position: fixed; inset: 0; z-index: 26; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; padding: calc(var(--safe-top) + 14px) 24px 0; visibility: hidden; opacity: 0; transform: translateY(40px); transition: opacity .25s, transform .4s var(--out), visibility 0s .4s; }
 #vw.show { visibility: visible; opacity: 1; transform: none; transition: opacity .25s, transform .4s var(--out); }
@@ -1536,9 +1537,8 @@ button.row:active { background: var(--surface-2); }
 .vcal-g .a span, .vcal-g .z span { background: var(--accent); color: var(--accent-ink); box-shadow: none; animation: ppPop .4s var(--spring) both; }
 .vcal-r { margin: 14px 0 4px; text-align: center; font-size: 18px; font-weight: 500; }
 .vhero::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 26px; background: linear-gradient(transparent, var(--bg)); animation: fade .4s .3s both; }
-.vfoot { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + 104px); pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 66%); }
 .vcal, .vcal-r, #vok { flex: none; }
-.vpb { margin: 0 0 26px; }
+.vpb { margin: 0 0 4px; } .vpb + .vtk { margin-top: 26px; } #vfl .vbtn.no { margin-top: 0; }
 #vp { position: fixed; inset: 0; z-index: 27; background: #fff; color: #111; display: flex; flex-direction: column; padding: calc(var(--safe-top) + 14px) 24px calc(var(--safe-bottom) + 20px); visibility: hidden; opacity: 0; transform: translateY(60px); transition: opacity .25s, transform .45s var(--out), visibility 0s .45s; }
 #vp.show { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .45s var(--out); }
 .vp-top { display: flex; justify-content: space-between; align-items: center; } .vp-top button { height: 46px; min-width: 46px; display: grid; place-items: center; border-radius: 23px; background: #EFEFF1; font-size: 16px; font-weight: 600; } .vp-top button + button { padding: 0 20px; } .vp-top svg { width: 22px; height: 22px; stroke-width: 2.2; }
@@ -1552,7 +1552,7 @@ button.row:active { background: var(--surface-2); }
 #vp .vbtn { background: #EFEFF1; color: #111; }
 .vsee { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 24px; scroll-snap-type: x proximity; scroll-padding: 24px; }
 .vs { position: relative; flex: none; width: 230px; height: 310px; border-radius: 28px; overflow: hidden; background: var(--surface-2); scroll-snap-align: start; }
-.in .vs { animation: vsin .6s var(--out) both; animation-delay: calc(.1s + var(--n, 0) * .07s); } @keyframes vsin { from { opacity: 0; transform: translateX(60px); } }
+.vpane.on .vs { animation: vsin .6s var(--out) both; animation-delay: calc(.1s + var(--n, 0) * .07s); } @keyframes vsin { from { opacity: 0; transform: translateX(60px); } }
 .vs a { position: absolute; inset: 0; color: #fff; text-decoration: none; } .vs img { width: 100%; height: 100%; object-fit: cover; }
 .vs a > i { position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(0,0,0,.82)); }
 .vs span { position: absolute; left: 18px; right: 18px; bottom: 18px; } .vs b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.4px; line-height: 1.12; } .vs small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 5px; font-size: 14px; line-height: 1.25; opacity: .85; }
@@ -1560,6 +1560,19 @@ button.row:active { background: var(--surface-2); }
 .vs button svg { grid-area: 1 / 1; width: 22px; height: 22px; stroke-width: 2.4; transition: opacity .2s, transform .35s var(--spring); } .vs button svg:last-child { opacity: 0; transform: scale(.4); }
 .vs button.on { background: var(--accent); } .vs button.on svg { opacity: 0; transform: rotate(90deg); } .vs button.on svg:last-child { opacity: 1; transform: none; }
 .vs.sk { animation: vpulse 1.2s ease-in-out infinite alternate !important; } @keyframes vpulse { from { opacity: .5; } }
-.vh3 { margin: 34px 0 16px; font-size: 21px; font-weight: 700; letter-spacing: -.5px; }
-.vfood { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .vfood a { height: 116px; padding: 18px; border-radius: 26px; color: #fff; text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; transition: transform .3s var(--out); } .vfood a:active { transform: scale(.95); } .vfood svg { width: 30px; height: 30px; } .vfood b { font-size: 18px; font-weight: 600; }
-.vgo { flex: none; width: 46px; height: 46px; margin-top: 2px; border-radius: 50%; background: var(--surface-2); color: var(--ink); display: grid; place-items: center; } .vgo svg { width: 19px; height: 19px; }
+.vfood { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; } .vfood a { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; transition: transform .3s var(--out); } .vfood a:active { transform: scale(.92); }
+.vfood i { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 24px; background: var(--surface); } .vfood svg { width: 30px; height: 30px; } .vfood b { font-size: 14px; font-weight: 500; }
+.vgo { flex: none; width: 46px; height: 46px; margin-top: 2px; border-radius: 50%; color: var(--muted); display: grid; place-items: center; } .vgo svg { width: 19px; height: 19px; }
+.vmo { left: auto; right: 18px; } .vmo svg { stroke-width: 3.2; }
+#tabbar { transition: transform .5s var(--out); } body.trip #tabbar { transform: translateY(150%); }
+.vseg-w { position: sticky; z-index: 2; top: calc(var(--safe-top) + 68px); margin: 0 -24px; padding: 12px 24px 14px; background: var(--bg); }
+.vseg { position: relative; display: flex; height: 50px; padding: 4px; border-radius: 25px; background: var(--surface-2); }
+.vseg i { position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / var(--n, 3)); border-radius: 21px; background: var(--ink); translate: calc(var(--i, 0) * 100%); transition: translate .5s var(--out); }
+.vseg button { position: relative; flex: 1; font-size: 16px; font-weight: 600; color: var(--muted); transition: color .3s; } .vseg .on { color: var(--bg); }
+.vpane { display: none; min-height: calc(100vh - var(--safe-top) - 170px); padding-top: 4px; } .vpane.on { display: block; animation: vpane .5s var(--out); } @keyframes vpane { from { opacity: 0; transform: translateX(var(--x, 0px)); } }
+#vdis .vh:not(:first-child) { margin-top: 34px; }
+.vpane > section:first-child { margin-top: 10px; }
+.vmenu { position: absolute; z-index: 5; right: 18px; top: calc(var(--safe-top) + 68px); width: 236px; padding: 8px; border-radius: 24px; background: var(--surface-2); box-shadow: 0 18px 50px rgba(0,0,0,.4); transform-origin: 100% 0; transform: scale(.6); opacity: 0; visibility: hidden; transition: transform .3s var(--out), opacity .18s, visibility 0s .3s; }
+.mo .vmenu { transform: none; opacity: 1; visibility: visible; transition: transform .42s var(--spring), opacity .15s; }
+.vmenu button { display: block; width: 100%; padding: 16px; border-radius: 16px; text-align: left; font-size: 17px; font-weight: 500; } .vmenu button:active { background: var(--surface-3); } .vmenu button:last-child { color: #FF5A5F; }
+#vd.out .vmenu { display: none; }

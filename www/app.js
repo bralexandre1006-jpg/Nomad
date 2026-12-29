@@ -3165,22 +3165,22 @@
     const head = (t, n, u) => `<div class="vhd"><div class="vnum">${roll(n)}<em>${u}</em></div><b>${esc(title(t))}</b><small>${range(t)}</small></div>`;
 
     /* détail */
-    let cur = null, sel = null, from = null, io = null;
+    let cur = null, sel = null, from = null;
     const q = s => D.querySelector(s);
     function open(id, card) {
       const t = cur = state.trips.find(x => x.id === id); if (!t) return;
       const all = daysOf(t), [n, u] = count(t);
       sel = all.includes(today()) ? today() : all[0];
       D.innerHTML = `<div class="vd-bg"></div><div class="vd-sc"><div class="vhero"><img src="${flagSrc(t.code)}" alt=""><i class="vsh"></i>${head(t, n, u)}</div><div class="vd-in">
-        <div class="vdays" id="vdays"></div><div id="vwx"></div>
-        <section class="rv"><h2>Programme</h2><div id="vacts"></div></section>
-        ${t.to >= today() ? '<section class="rv" id="vdis"></section>' : ''}
-        <section class="rv"><h2>Vols</h2><div id="vfl"></div></section>
-        <section class="rv"><h2>Logement</h2><div id="vst"></div></section>
-        <section class="rv vend"><button class="vbtn" data-act="dates">Changer les dates</button><button class="vbtn no" data-act="del">Supprimer le voyage</button></section>
-        </div></div><div class="vbar">${esc(title(t))}</div><button class="vbk" data-act="close" aria-label="Retour">${BACK}</button><i class="vfoot"></i>`;
+        <div class="vseg-w"><div class="vseg"><i></i>${['Programme', 'Découvrir', 'Billets'].slice(0).map((x, k) => (k === 1 && t.to < today() ? '' : `<button data-pane="${k}">${x}</button>`)).join('')}</div></div>
+        <div class="vpane" data-k="0"><div class="vdays" id="vdays"></div><div id="vwx"><div class="vwx k-x"></div><p class="vhab"></p></div><section id="vacts"></section></div>
+        <div class="vpane" data-k="1"><section id="vdis"></section></div>
+        <div class="vpane" data-k="2"><section id="vfl"></section><section id="vst"></section></div>
+        </div></div><div class="vbar">${esc(title(t))}</div><button class="vbk" data-act="close" aria-label="Retour">${BACK}</button><button class="vbk vmo" data-act="menu" aria-label="Options"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
+        <div class="vmenu"><button data-act="dates">Changer les dates</button><button data-act="del">Supprimer le voyage</button></div>`;
+      pane(0);
       days(); meteo(); acts(); flights(); stays(); discover();
-      D.classList.add('on');
+      D.classList.add('on'); document.body.classList.add('trip'); pill(false);
       from = card || null;
       D.style.setProperty('--vk', box.clientWidth / (box.clientWidth - 40));
       const h = q('.vhero'), k = q('.vd-in');
@@ -3193,9 +3193,6 @@
       k.animate([{ opacity: 0, transform: 'translateY(60px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 140, easing: e, fill: 'backwards' });
       const sc = q('.vd-sc'), img = h.querySelector('img');
       sc.onscroll = () => { const y = sc.scrollTop; if (y < 500) img.style.transform = `translateY(${y * .35}px)`; q('.vbar').classList.toggle('on', y > h.offsetHeight - 110); };
-      io && io.disconnect();
-      io = new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target); } }), { root: sc, threshold: .12 });
-      D.querySelectorAll('.rv').forEach(x => io.observe(x));
       const pull = n => loadWx(t).then(ok => { if (cur !== t) return; if (ok) meteo(); else if (ok === false && n) setTimeout(() => cur === t && pull(n - 1), 2500); else if (ok === false) meteo(true); });
       pull(2);
       home().then(() => cur === t && flights());
@@ -3203,7 +3200,7 @@
     }
     function close() {
       if (!cur) return false;
-      cur = null; io && io.disconnect(); render();
+      cur = null; document.body.classList.remove('trip'); render();
       const h = q('.vhero'), sc = q('.vd-sc'), c = from && box.querySelector(`[data-trip="${from.dataset.trip}"].vcard`), o = { duration: 420, easing: 'cubic-bezier(.3,.8,.2,1)', fill: 'forwards' };
       D.classList.add('out');
       q('.vd-in').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
@@ -3216,21 +3213,51 @@
       an.onfinish = () => { D.classList.remove('on', 'out'); if (!cur) D.innerHTML = ''; };
       return true;
     }
+    function pane(k) {
+      const old = D.querySelector('.vpane.on'), sc = q('.vd-sc'), bs = [...D.querySelectorAll('[data-pane]')], i = bs.findIndex(b => +b.dataset.pane === k), W0 = q('.vseg-w');
+      if (old && +old.dataset.k === k) return;
+      D.querySelectorAll('.vpane').forEach(p => p.classList.toggle('on', +p.dataset.k === k));
+      bs.forEach((b, n) => b.classList.toggle('on', n === i));
+      q('.vseg').style.setProperty('--n', bs.length); q('.vseg').style.setProperty('--i', i);
+      if (!old) return;
+      const top = q('.vhero').offsetHeight - (parseFloat(getComputedStyle(W0).top) || 0);
+      if (sc.scrollTop > top) sc.scrollTop = top;
+      q('.vpane.on').style.setProperty('--x', `${k > +old.dataset.k ? 48 : -48}px`);
+      if (k === 0) pill(false);
+    }
+    // la pastille glisse d'un jour à l'autre
+    function pill(anim = true) {
+      const el = q('#vdays'), b = el && el.querySelector('.on'), i = el && el.querySelector('.vpill'); if (!b || !b.offsetWidth) return;
+      if (!anim) i.style.transition = 'none';
+      i.style.width = b.offsetWidth + 'px'; i.style.translate = b.offsetLeft + 'px';
+      if (!anim) { void i.offsetWidth; i.style.transition = ''; }
+    }
+    function pickDay(d) {
+      const b = q(`[data-day="${d}"]`); if (!b || d === sel) return;
+      const fwd = d > sel; sel = d;
+      D.querySelectorAll('[data-day]').forEach(x => x.classList.toggle('on', x === b));
+      const el = q('#vdays'); el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+      D.style.setProperty('--dx', fwd ? '28px' : '-28px');
+      pill(); meteo(); acts(true);
+    }
+    const headr = (t, act, on) => `<div class="vh"><h2>${t}</h2>${on ? `<button data-act="${act}" aria-label="Ajouter">${PLUS}</button>` : ''}</div>`;
     const wOf = (t, d) => { const w = wx[t.id]; return !w ? null : w.d[d] ? [...w.d[d], 1] : d > plus(today(), 15) && w.avg ? [...w.avg, 0] : null; };
     function days() {
       const el = q('#vdays'), x = el.scrollLeft;
-      el.innerHTML = daysOf(cur).map(d => `<button data-day="${d}" class="${d === sel ? 'on' : ''}" aria-label="${f(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${f(d, { weekday: 'short' })}</small><b>${day(d).getDate()}</b><i class="${(cur.acts[d] || []).length ? 'has' : ''}"></i></button>`).join('');
-      el.scrollLeft = x || Math.max(0, (el.querySelector('.on')?.offsetLeft || 0) - 120);
+      el.innerHTML = '<i class="vpill"></i>' + daysOf(cur).map(d => `<button data-day="${d}" class="${d === sel ? 'on' : ''}" aria-label="${f(d, { weekday: 'long', day: 'numeric', month: 'long' })}"><small>${f(d, { weekday: 'short' })}</small><b>${day(d).getDate()}</b><i class="${(cur.acts[d] || []).length ? 'has' : ''}"></i></button>`).join('');
+      el.scrollLeft = x || Math.max(0, (el.querySelector('.on')?.offsetLeft || 0) - 120); pill(false);
     }
     function meteo(fail) {
-      const w = wOf(cur, sel), past = sel < today();
-      q('#vwx').innerHTML = `<div class="vwx k-${w ? w[0] : 'x'}"><div><small>${f(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</small>${w ? `<strong>${w[1]}°</strong><b>${w[3] ? LABEL[w[0]] : 'Temps habituel'}</b><span>${w[2]}° la nuit${cur.wn ? ` · ${esc(fr(cur.wn))}` : ''}</span>` : `<b class="wait">${past ? 'Journée passée' : fail || !cur.c.length ? 'Météo indisponible' : 'Météo…'}</b>`}</div>${w ? art(w[0]) : ''}</div>${w && !w[3] ? `<p class="vhab">Ce n'est pas encore une prévision : c'est la moyenne des 3 dernières années à cette période. La vraie météo arrive le ${f(plus(sel, -15), { day: 'numeric', month: 'long' })}.</p>` : ''}`;
+      const w = wOf(cur, sel), past = sel < today(), el = q('.vwx');
+      el.className = `vwx k-${w ? w[0] : 'x'}`;
+      el.innerHTML = `<div><small>${f(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</small>${w ? `<strong>${w[1]}°</strong><b>${w[3] ? LABEL[w[0]] : 'Temps habituel'}</b><span>${w[2]}° la nuit${cur.wn ? ` · ${esc(fr(cur.wn))}` : ''}</span>` : `<b class="wait">${past ? 'Journée passée' : fail || !cur.c.length ? 'Météo indisponible' : 'Météo…'}</b>`}</div>${w ? art(w[0]) : ''}`;
+      q('.vhab').textContent = w && !w[3] ? `Ce n'est pas encore une prévision : c'est la moyenne des 3 dernières années à cette période. La vraie météo arrive le ${f(plus(sel, -15), { day: 'numeric', month: 'long' })}.` : '';
     }
     function acts(anim) {
       const l = cur.acts[sel] || [];
       q('#vacts').className = 'vacts' + (anim ? ' sw' : '');
-      q('#vacts').innerHTML = (l.length ? l.map((a, i) => `<div class="vact${a.ok ? ' ok' : ''}" style="--n:${i}"><button class="vck" data-ck="${i}" aria-label="Fait">${CHECK}</button><button class="vtx" data-ea="${i}"><small>${a.t || 'Journée'}</small><b>${esc(a.n)}</b></button>${/^https?:/.test(a.u) ? `<a class="vgo" href="${esc(a.u)}" target="_blank" rel="noopener" aria-label="Ouvrir le lien">${EXT}</a>` : ''}</div>`).join('') : `<p class="vnone">Rien de prévu le ${f(sel, { weekday: 'long', day: 'numeric' })}.</p>`)
-        + `<button class="vbtn" data-act="act">${PLUS}Ajouter une activité</button>`;
+      q('#vacts').innerHTML = headr('Programme', 'act', l.length) + (l.length ? l.map((a, i) => `<div class="vact${a.ok ? ' ok' : ''}" style="--n:${i}"><button class="vck" data-ck="${i}" aria-label="Fait">${CHECK}</button><button class="vtx" data-ea="${i}"><small>${a.t || 'Journée'}</small><b>${esc(a.n)}</b></button>${/^https?:/.test(a.u) ? `<a class="vgo" href="${esc(a.u)}" target="_blank" rel="noopener" aria-label="Ouvrir le lien">${EXT}</a>` : ''}</div>`).join('') : `<p class="vnone">Rien de prévu le ${f(sel, { weekday: 'long', day: 'numeric' })}.</p>`)
+        + (l.length ? '' : `<button class="vbtn" data-act="act">Ajouter une activité</button>`);
     }
     /* à découvrir : lieux connus autour de la ville (Wikidata), triés par notoriété puis filtrés par type */
     const KINDS = 'Q570116 Q33506 Q4989906 Q22698 Q24398318 Q23413 Q16560 Q12518 Q174782 Q12280 Q1107656 Q43501 Q330284 Q40080 Q2281788 Q839954 Q194195 Q153562 Q142031'.split(' ').map(k => 'wd:' + k).join(' ');
@@ -3262,13 +3289,13 @@
     }
     const planned = n => Object.values(cur.acts).some(l => l.some(a => a.n === n));
     function discover() {
-      const el = q('#vdis'), t = cur; if (!el) return;
+      const el = q('#vdis'), t = cur; if (!el || t.to < today()) return;
       const key = t.c.map(v => v.toFixed(2)).join(), where = place(t);
       const paint = busyNow => {
         const l = (dis[key] || { l: [] }).l;
-        el.innerHTML = `<h2>À découvrir</h2>${l.length ? `<div class="vsee">${l.map((x, i) => `<div class="vs" style="--n:${Math.min(i, 4)}"><a href="${esc(maps(`${x.n}, ${where}`))}" target="_blank" rel="noopener"><img src="${esc(x.i)}?width=500" alt="" loading="lazy"><i></i><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span></a><button data-see="${i}" class="${planned(x.n) ? 'on' : ''}" aria-label="Ajouter au programme">${PLUS}${CHECK}</button></div>`).join('')}</div>` : busyNow ? '<div class="vsee"><div class="vs sk"></div><div class="vs sk"></div></div>' : ''}
-          <h3 class="vh3">Où manger</h3><div class="vfood">${FOOD.map(([n, k, c, ic]) => `<a href="${esc(maps(`${k} ${where}`))}" target="_blank" rel="noopener" style="background:${c}"><svg viewBox="0 0 24 24">${ic}</svg><b>${n}</b></a>`).join('')}</div>
-          <a class="vbtn" href="${esc(`https://www.getyourguide.fr/s/?q=${encodeURIComponent(where)}&date_from=${t.from > today() ? t.from : today()}&date_to=${t.to}`)}" target="_blank" rel="noopener">Activités GetYourGuide${EXT}</a>`;
+        el.innerHTML = `${l.length || busyNow ? `<div class="vh"><h2>À voir à ${esc(where)}</h2></div>` : ''}${l.length ? `<div class="vsee">${l.map((x, i) => `<div class="vs" style="--n:${Math.min(i, 4)}"><a href="${esc(maps(`${x.n}, ${where}`))}" target="_blank" rel="noopener"><img src="${esc(x.i)}?width=500" alt="" loading="lazy"><i></i><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span></a><button data-see="${i}" class="${planned(x.n) ? 'on' : ''}" aria-label="Ajouter au programme">${PLUS}${CHECK}</button></div>`).join('')}</div>` : busyNow ? '<div class="vsee"><div class="vs sk"></div><div class="vs sk"></div></div>' : ''}
+          <div class="vh"><h2>Où manger</h2></div><div class="vfood">${FOOD.map(([n, k, c, ic]) => `<a href="${esc(maps(`${k} ${where}`))}" target="_blank" rel="noopener"><i style="color:${c}"><svg viewBox="0 0 24 24">${ic}</svg></i><b>${n}</b></a>`).join('')}</div>
+          <a class="vbtn" href="${esc(`https://www.getyourguide.fr/s/?q=${encodeURIComponent(where)}&date_from=${t.from > today() ? t.from : today()}&date_to=${t.to}`)}" target="_blank" rel="noopener">Réserver une activité${EXT}</a>`;
       };
       paint(t.c.length && !dis[key]);
       loadDis(t).then(() => 1, () => 0).then(() => cur === t && el.isConnected && el.querySelector('.sk') && paint());
@@ -3277,13 +3304,13 @@
     const home = async () => { if (!orig && state.home) { const l = await loadCities(state.home); orig = l[0] ? l[0][0] : ''; } };
     const gUrl = () => { const to = cur.city || cur.wn || info(cur.code).name; return 'https://www.google.com/travel/flights?hl=fr&curr=EUR&q=' + encodeURIComponent(`Flights ${orig ? `from ${orig} ` : ''}to ${to} on ${cur.from}${cur.to > cur.from ? ` through ${cur.to}` : ''}`); };
     function flights() {
-      q('#vfl').innerHTML = cur.fl.map((x, i) => `<button class="vtk" data-ef="${i}"><div class="vtk-a"><span><b>${x.t1 || '--:--'}</b><small>${esc(x.a)}</small></span><svg class="vtk-p" viewBox="0 0 120 44"><path d="M6 38Q60 -14 114 38" pathLength="1"/><circle cx="6" cy="38" r="3"/><circle cx="114" cy="38" r="3"/></svg><i class="vtk-f">${PLANE}</i><span><b>${x.t2 || '--:--'}</b><small>${esc(x.b)}</small></span></div><div class="vtk-b"><span>${x.d ? f(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}</span><b>${esc(x.n)}</b></div></button><button class="vbtn vpb${(x.q || []).length ? ' go' : ''}" data-pass="${i}">${QR}${(x.q || []).length ? 'Afficher ma carte d\'embarquement' : 'Ajouter ma carte d\'embarquement'}</button>`).join('')
-        + (cur.to >= today() ? `<a class="vbtn${cur.fl.length ? '' : ' go'}" href="${esc(gUrl())}" target="_blank" rel="noopener">Chercher sur Google Flights${EXT}</a>` : '')
-        + `<button class="vbtn" data-act="fl">${PLUS}${cur.fl.length ? 'Ajouter un vol' : "J'ai déjà mon vol"}</button>`;
+      q('#vfl').innerHTML = headr('Vols', 'fl', cur.fl.length) + cur.fl.map((x, i) => `<button class="vtk" data-ef="${i}"><div class="vtk-a"><span><b>${x.t1 || '--:--'}</b><small>${esc(x.a)}</small></span><svg class="vtk-p" viewBox="0 0 120 44"><path d="M6 38Q60 -14 114 38" pathLength="1"/><circle cx="6" cy="38" r="3"/><circle cx="114" cy="38" r="3"/></svg><i class="vtk-f">${PLANE}</i><span><b>${x.t2 || '--:--'}</b><small>${esc(x.b)}</small></span></div><div class="vtk-b"><span>${x.d ? f(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}</span><b>${esc(x.n)}</b></div></button><button class="vbtn vpb${(x.q || []).length ? ' go' : ''}" data-pass="${i}">${QR}${(x.q || []).length ? 'Afficher ma carte d\'embarquement' : 'Ajouter ma carte d\'embarquement'}</button>`).join('')
+        + (cur.to >= today() ? `<a class="vbtn${cur.fl.length ? ' no' : ' go'}" href="${esc(gUrl())}" target="_blank" rel="noopener">Chercher sur Google Flights${EXT}</a>` : '')
+        + (cur.fl.length ? '' : `<button class="vbtn no" data-act="fl">J'ai déjà mon vol</button>`);
     }
     function stays() {
-      q('#vst').innerHTML = cur.st.map((s, i) => { let h = ''; try { h = new URL(s.u).hostname; } catch {} return `<div class="vstay">${s.p ? `<img class="vsp" src="${s.p}" alt="">` : s.w ? '<div class="vsp sk"></div>' : ''}<button data-es="${i}"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span><b>${esc(s.n)}</b>${s.i ? `<small>${esc(s.i)}</small>` : ''}</span></button>${h ? `<a class="vbtn" href="${esc(s.u)}" target="_blank" rel="noopener">${/(^|\.)airbnb\./.test(h) ? 'Ouvrir dans Airbnb' : /(^|\.)booking\.com$/.test(h) ? 'Ouvrir dans Booking' : 'Ouvrir le lien'}${EXT}</a>` : ''}${s.p || s.w ? '' : `<button class="vbtn" data-sp="${i}">${PLUS}Ajouter une photo</button>`}</div>`; }).join('')
-        + `<button class="vbtn" data-act="st">${PLUS}Ajouter un logement</button>`;
+      q('#vst').innerHTML = headr('Logement', 'st', cur.st.length) + cur.st.map((s, i) => { let h = ''; try { h = new URL(s.u).hostname; } catch {} return `<div class="vstay">${s.p ? `<img class="vsp" src="${s.p}" alt="">` : s.w ? '<div class="vsp sk"></div>' : ''}<button data-es="${i}"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span><b>${esc(s.n)}</b>${s.i ? `<small>${esc(s.i)}</small>` : ''}</span></button>${h ? `<a class="vbtn" href="${esc(s.u)}" target="_blank" rel="noopener">${/(^|\.)airbnb\./.test(h) ? 'Ouvrir dans Airbnb' : /(^|\.)booking\.com$/.test(h) ? 'Ouvrir dans Booking' : 'Ouvrir le lien'}${EXT}</a>` : ''}${s.p || s.w ? '' : `<button class="vbtn no" data-sp="${i}">Ajouter une photo</button>`}</div>`; }).join('')
+        + (cur.st.length ? '' : `<button class="vbtn" data-act="st">Ajouter un logement</button>`);
     }
 
     /* photo et nom du logement, lus dans l'aperçu public de la page */
@@ -3449,7 +3476,9 @@
     D.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b || !cur || D.classList.contains('out')) return;
       const d = b.dataset, t = cur;
-      if (d.day) { sel = d.day; D.querySelectorAll('[data-day]').forEach(x => x.classList.toggle('on', x === b)); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); meteo(); acts(true); return; }
+      if (d.day) return pickDay(d.day);
+      if (d.pane) return pane(+d.pane);
+      if (d.act === 'menu') return void setTimeout(() => D.classList.add('mo'));
       if (d.ck) { const a = t.acts[sel][+d.ck]; a.ok = a.ok ? 0 : 1; b.parentNode.classList.toggle('ok', !!a.ok); return save(); }
       if (d.ea) return editAct(+d.ea);
       if (d.see) {
@@ -3550,6 +3579,16 @@
       x.q.length ? showPass(x, Math.max(0, i - 1)) : hidePass();
     });
 
+    document.addEventListener('click', () => D.classList.remove('mo'));
+    // glisser la météo change de jour
+    let sx = null, sy = 0;
+    D.addEventListener('touchstart', e => { sx = e.target.closest('.vwx') ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+    D.addEventListener('touchend', e => {
+      if (sx == null || !cur) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy, all = daysOf(cur), n = all[all.indexOf(sel) + (dx < 0 ? 1 : -1)];
+      sx = null; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4 && n) pickDay(n);
+    }, { passive: true });
+
     /* fusion d'une sauvegarde : on ne garde que ce qui a la bonne forme */
     const S = (v, n = 300) => String(v == null ? '' : v).slice(0, n), DAY = /^\d{4}-\d\d-\d\d$/, HM = v => (/^\d\d:\d\d$/.test(v) ? v : '');
     function merge(list) {
@@ -3564,7 +3603,7 @@
           st: arr(t.st).map(x => ({ n: S(x.n), i: S(x.i), u: /^https?:\/\//i.test(x.u) ? S(x.u, 2000) : '', ...(/^data:image\/jpeg;base64,[\w+/=]+$/.test(x.p) ? { p: x.p } : {}) })), ...(t.done ? { done: 1 } : {}) });
       });
     }
-    return { render: () => { if (!cur) render(); }, back: () => close(), wback, merge };
+    return { render: () => { if (!cur) render(); }, back: () => { if (D.classList.contains('mo')) { D.classList.remove('mo'); return true; } return close(); }, wback, merge };
   })();
 
   /* ---------- Bouton retour Android ---------- */
