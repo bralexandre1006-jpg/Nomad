@@ -1548,3 +1548,16 @@ button.row:active { background: var(--surface-2); }
 .vp-l figcaption { font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
 .vp-d { display: flex; justify-content: center; gap: 8px; height: 10px; } .vp-d i { width: 8px; height: 8px; border-radius: 50%; background: #D5D5DA; transition: background .2s, transform .3s var(--spring); } .vp-d i.on { background: #111; transform: scale(1.2); }
 #vp .vbtn { background: #EFEFF1; color: #111; }
+.vsee { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; margin: 0 -24px; padding: 0 24px; scroll-snap-type: x proximity; scroll-padding: 24px; }
+.vs { position: relative; flex: none; width: 230px; height: 310px; border-radius: 28px; overflow: hidden; background: var(--surface-2); scroll-snap-align: start; }
+.in .vs { animation: vsin .6s var(--out) both; animation-delay: calc(.1s + var(--n, 0) * .07s); } @keyframes vsin { from { opacity: 0; transform: translateX(60px); } }
+.vs a { position: absolute; inset: 0; color: #fff; text-decoration: none; } .vs img { width: 100%; height: 100%; object-fit: cover; }
+.vs a > i { position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(0,0,0,.82)); }
+.vs span { position: absolute; left: 18px; right: 18px; bottom: 18px; } .vs b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.4px; line-height: 1.12; } .vs small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 5px; font-size: 14px; line-height: 1.25; opacity: .85; }
+.vs button { position: absolute; right: 14px; top: 14px; width: 46px; height: 46px; border-radius: 50%; background: rgba(14,14,16,.74); color: #fff; display: grid; place-items: center; transition: background .25s, transform .4s var(--spring); } .vs button:active { transform: scale(.82); }
+.vs button svg { grid-area: 1 / 1; width: 22px; height: 22px; stroke-width: 2.4; transition: opacity .2s, transform .35s var(--spring); } .vs button svg:last-child { opacity: 0; transform: scale(.4); }
+.vs button.on { background: var(--accent); } .vs button.on svg { opacity: 0; transform: rotate(90deg); } .vs button.on svg:last-child { opacity: 1; transform: none; }
+.vs.sk { animation: vpulse 1.2s ease-in-out infinite alternate !important; } @keyframes vpulse { from { opacity: .5; } }
+.vh3 { margin: 34px 0 16px; font-size: 21px; font-weight: 700; letter-spacing: -.5px; }
+.vfood { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .vfood a { height: 116px; padding: 18px; border-radius: 26px; color: #fff; text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; transition: transform .3s var(--out); } .vfood a:active { transform: scale(.95); } .vfood svg { width: 30px; height: 30px; } .vfood b { font-size: 18px; font-weight: 600; }
+.vgo { flex: none; width: 46px; height: 46px; margin-top: 2px; border-radius: 50%; background: var(--surface-2); color: var(--ink); display: grid; place-items: center; } .vgo svg { width: 19px; height: 19px; }

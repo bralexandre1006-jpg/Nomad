@@ -3174,11 +3174,12 @@
       D.innerHTML = `<div class="vd-bg"></div><div class="vd-sc"><div class="vhero"><img src="${flagSrc(t.code)}" alt=""><i class="vsh"></i>${head(t, n, u)}</div><div class="vd-in">
         <div class="vdays" id="vdays"></div><div id="vwx"></div>
         <section class="rv"><h2>Programme</h2><div id="vacts"></div></section>
+        ${t.to >= today() ? '<section class="rv" id="vdis"></section>' : ''}
         <section class="rv"><h2>Vols</h2><div id="vfl"></div></section>
         <section class="rv"><h2>Logement</h2><div id="vst"></div></section>
         <section class="rv vend"><button class="vbtn" data-act="dates">Changer les dates</button><button class="vbtn no" data-act="del">Supprimer le voyage</button></section>
         </div></div><div class="vbar">${esc(title(t))}</div><button class="vbk" data-act="close" aria-label="Retour">${BACK}</button><i class="vfoot"></i>`;
-      days(); meteo(); acts(); flights(); stays();
+      days(); meteo(); acts(); flights(); stays(); discover();
       D.classList.add('on');
       from = card || null;
       D.style.setProperty('--vk', box.clientWidth / (box.clientWidth - 40));
@@ -3227,8 +3228,49 @@
     function acts(anim) {
       const l = cur.acts[sel] || [];
       q('#vacts').className = 'vacts' + (anim ? ' sw' : '');
-      q('#vacts').innerHTML = (l.length ? l.map((a, i) => `<div class="vact${a.ok ? ' ok' : ''}" style="--n:${i}"><button class="vck" data-ck="${i}" aria-label="Fait">${CHECK}</button><button class="vtx" data-ea="${i}"><small>${a.t || 'Journée'}</small><b>${esc(a.n)}</b></button></div>`).join('') : `<p class="vnone">Rien de prévu le ${f(sel, { weekday: 'long', day: 'numeric' })}.</p>`)
+      q('#vacts').innerHTML = (l.length ? l.map((a, i) => `<div class="vact${a.ok ? ' ok' : ''}" style="--n:${i}"><button class="vck" data-ck="${i}" aria-label="Fait">${CHECK}</button><button class="vtx" data-ea="${i}"><small>${a.t || 'Journée'}</small><b>${esc(a.n)}</b></button>${/^https?:/.test(a.u) ? `<a class="vgo" href="${esc(a.u)}" target="_blank" rel="noopener" aria-label="Ouvrir le lien">${EXT}</a>` : ''}</div>`).join('') : `<p class="vnone">Rien de prévu le ${f(sel, { weekday: 'long', day: 'numeric' })}.</p>`)
         + `<button class="vbtn" data-act="act">${PLUS}Ajouter une activité</button>`;
+    }
+    /* à découvrir : lieux connus autour de la ville (Wikidata), triés par notoriété puis filtrés par type */
+    const KINDS = 'Q570116 Q33506 Q4989906 Q22698 Q24398318 Q23413 Q16560 Q12518 Q174782 Q12280 Q1107656 Q43501 Q330284 Q40080 Q2281788 Q839954 Q194195 Q153562 Q142031'.split(' ').map(k => 'wd:' + k).join(' ');
+    const FOOD = [['Restaurants', 'restaurants', '#E4572E', '<path d="M7 3v7a2.500 2.500 0 0 0 5 0V3M9.500 3v18M17 21v-7h-2.500c0-6 1-10 2.500-11z"/>'], ['Snacks', 'street food', '#D98E04', '<path d="M4 11a8 6 0 0 1 16 0zM3 14.500h18M5 18h14a1 1 0 0 1-1 2H6a1 1 0 0 1-1-2z"/>'], ['Cafés', 'cafés', '#8A5A3B', '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3v2.500M12.500 3v2.500"/>'], ['Bars', 'bars', '#7A4FC9', '<path d="M5 5h14l-7 8zM12 13v7M8.500 20h7"/>']];
+    let dis; try { dis = JSON.parse(localStorage.getItem('nomad.dis') || '{}'); } catch { dis = {}; }
+    const place = t => fr(t.city || t.wn) || info(t.code).name;
+    const maps = x => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x);
+    const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+    const sparql = async q => { const c = new AbortController(), k = setTimeout(() => c.abort(), 40000); try { const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { signal: c.signal }); if (!r.ok) throw 0; return (await r.json()).results.bindings; } finally { clearTimeout(k); } };
+    const pending = {};
+    function loadDis(t) {
+      const key = t.c.map(v => v.toFixed(2)).join();
+      if (!key || (dis[key] && Date.now() - dis[key].t < 60 * 864e5)) return Promise.resolve();
+      return pending[key] || (pending[key] = (async () => {
+        try {
+          let l = [];
+          for (const min of [16, 3]) {
+            const a = await sparql(`SELECT ?p ?pLabel ?pDescription ?s (SAMPLE(?i) AS ?img) (GROUP_CONCAT(DISTINCT ?t;separator=" ") AS ?ts) WHERE { SERVICE wikibase:around { ?p wdt:P625 ?c. bd:serviceParam wikibase:center "Point(${key.replace(',', ' ')})"^^geo:wktLiteral; wikibase:radius "10". } ?p wikibase:sitelinks ?s; wdt:P18 ?i; wdt:P31 ?t. FILTER(?s>=${min}) SERVICE wikibase:label { bd:serviceParam wikibase:language "fr,en,mul". } } GROUP BY ?p ?pLabel ?pDescription ?s ORDER BY DESC(?s) LIMIT 220`);
+            const ty = [...new Set(a.flatMap(x => x.ts.value.split(' ')))].map(u => u.split('/').pop()).filter(u => /^Q\d+$/.test(u));
+            const ok = ty.length ? new Set((await sparql(`SELECT DISTINCT ?t WHERE { VALUES ?t { ${ty.map(x => 'wd:' + x).join(' ')} } VALUES ?k { ${KINDS} } ?t wdt:P279* ?k. }`)).map(x => x.t.value)) : new Set();
+            l = a.filter(x => x.pLabel && !/^Q\d+$/.test(x.pLabel.value) && x.ts.value.split(' ').some(u => ok.has(u))).slice(0, 24).map(x => ({ n: cap(x.pLabel.value), d: cap((x.pDescription || { value: '' }).value).slice(0, 90), i: x.img.value.replace(/^http:/, 'https:') }));
+            if (l.length >= 12) break;
+          }
+          dis[key] = { t: Date.now(), l };
+          Object.keys(dis).sort((a, b) => dis[b].t - dis[a].t).slice(10).forEach(k => delete dis[k]);
+          try { localStorage.setItem('nomad.dis', JSON.stringify(dis)); } catch {}
+        } finally { delete pending[key]; }
+      })());
+    }
+    const planned = n => Object.values(cur.acts).some(l => l.some(a => a.n === n));
+    function discover() {
+      const el = q('#vdis'), t = cur; if (!el) return;
+      const key = t.c.map(v => v.toFixed(2)).join(), where = place(t);
+      const paint = busyNow => {
+        const l = (dis[key] || { l: [] }).l;
+        el.innerHTML = `<h2>À découvrir</h2>${l.length ? `<div class="vsee">${l.map((x, i) => `<div class="vs" style="--n:${Math.min(i, 4)}"><a href="${esc(maps(`${x.n}, ${where}`))}" target="_blank" rel="noopener"><img src="${esc(x.i)}?width=500" alt="" loading="lazy"><i></i><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span></a><button data-see="${i}" class="${planned(x.n) ? 'on' : ''}" aria-label="Ajouter au programme">${PLUS}${CHECK}</button></div>`).join('')}</div><p class="vsrc">Wikidata, photos Wikimedia Commons</p>` : busyNow ? '<div class="vsee"><div class="vs sk"></div><div class="vs sk"></div></div>' : ''}
+          <h3 class="vh3">Où manger</h3><div class="vfood">${FOOD.map(([n, k, c, ic]) => `<a href="${esc(maps(`${k} ${where}`))}" target="_blank" rel="noopener" style="background:${c}"><svg viewBox="0 0 24 24">${ic}</svg><b>${n}</b></a>`).join('')}</div>
+          <a class="vbtn" href="${esc(`https://www.getyourguide.fr/s/?q=${encodeURIComponent(where)}&date_from=${t.from > today() ? t.from : today()}&date_to=${t.to}`)}" target="_blank" rel="noopener">Activités GetYourGuide${EXT}</a>`;
+      };
+      paint(t.c.length && !dis[key]);
+      loadDis(t).then(() => 1, () => 0).then(() => cur === t && el.isConnected && el.querySelector('.sk') && paint());
     }
     let orig = '';
     const home = async () => { if (!orig && state.home) { const l = await loadCities(state.home); orig = l[0] ? l[0][0] : ''; } };
@@ -3318,10 +3360,11 @@
     }
     function editAct(i) {
       const l = cur.acts[sel] || [], a = l[i];
-      const re = () => { if (!(cur.acts[sel] || []).length) delete cur.acts[sel]; acts(); days(); };
-      form(a ? "Modifier l'activité" : 'Nouvelle activité', F('va-n', 'Activité', 'text', a && a.n, 'Visite du château') + F('va-t', 'Heure, si tu la connais', 'time', a && a.t), a && (() => { l.splice(i, 1); re(); }), () => {
+      const re = () => { if (!(cur.acts[sel] || []).length) delete cur.acts[sel]; acts(); days(); discover(); };
+      form(a ? "Modifier l'activité" : 'Nouvelle activité', F('va-n', 'Activité', 'text', a && a.n, 'Visite du château') + F('va-t', 'Heure, si tu la connais', 'time', a && a.t) + F('va-u', 'Lien Google Maps ou site', 'text', a && a.u, 'Colle le lien ici'), a && (() => { l.splice(i, 1); re(); }), () => {
         if (!val('va-n')) { toast('Donne un nom à l\'activité'); return false; }
-        const x = { n: val('va-n'), t: val('va-t'), ok: a ? a.ok : 0 };
+        const x = { n: val('va-n'), t: val('va-t'), ok: a ? a.ok : 0, u: (val('va-u').match(/https?:\/\/\S+/i) || [''])[0] };
+        if (val('va-u') && !x.u) { toast('Ce lien ne marche pas'); return false; }
         a ? l[i] = x : l.push(x);
         l.sort((p, r) => (p.t || '').localeCompare(r.t || '')); cur.acts[sel] = l; re();
       });
@@ -3370,6 +3413,14 @@
       if (d.day) { sel = d.day; D.querySelectorAll('[data-day]').forEach(x => x.classList.toggle('on', x === b)); b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); meteo(); acts(true); return; }
       if (d.ck) { const a = t.acts[sel][+d.ck]; a.ok = a.ok ? 0 : 1; b.parentNode.classList.toggle('ok', !!a.ok); return save(); }
       if (d.ea) return editAct(+d.ea);
+      if (d.see) {
+        const x = dis[t.c.map(v => v.toFixed(2)).join()].l[+d.see], on = !planned(x.n);
+        if (on) (t.acts[sel] || (t.acts[sel] = [])).push({ n: x.n, t: '', ok: 0, u: maps(`${x.n}, ${place(t)}`) });
+        else Object.keys(t.acts).forEach(k => { t.acts[k] = t.acts[k].filter(a => a.n !== x.n); if (!t.acts[k].length) delete t.acts[k]; });
+        if (on) t.acts[sel].sort((a, z) => (a.t || '').localeCompare(z.t || ''));
+        b.classList.toggle('on', on); save(); acts(); days();
+        return toast(on ? `Ajouté au ${f(sel, { weekday: 'long', day: 'numeric' })}` : 'Retiré du programme');
+      }
       if (d.ef) return editFl(+d.ef);
       if (d.pass) return (cur.fl[+d.pass].q || []).length ? showPass(cur.fl[+d.pass]) : addPass(cur.fl[+d.pass]);
       if (d.es) return editSt(+d.es);
@@ -3465,7 +3516,7 @@
       (Array.isArray(list) ? list : []).forEach(t => {
         if (!t || !known(t.code) || !DAY.test(t.from) || !DAY.test(t.to) || t.to < t.from || !/^[\w-]+$/.test(t.id) || state.trips.some(x => x.id === t.id)) return;
         const A = {};
-        Object.entries(t.acts || {}).forEach(([d, l]) => { if (DAY.test(d) && Array.isArray(l)) A[d] = l.filter(Boolean).map(a => ({ n: S(a.n), t: HM(a.t), ok: a.ok ? 1 : 0 })); });
+        Object.entries(t.acts || {}).forEach(([d, l]) => { if (DAY.test(d) && Array.isArray(l)) A[d] = l.filter(Boolean).map(a => ({ n: S(a.n), t: HM(a.t), ok: a.ok ? 1 : 0, u: /^https?:\/\//i.test(a.u) ? S(a.u, 2000) : '' })); });
         const arr = v => (Array.isArray(v) ? v.filter(Boolean) : []);
         const c = arr(t.c).map(Number);
         state.trips.push({ id: t.id, code: t.code, city: S(t.city), wn: S(t.wn), c: c.length === 2 && c.every(isFinite) ? c : [], from: t.from, to: t.to, acts: A,
