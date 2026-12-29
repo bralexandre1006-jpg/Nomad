@@ -3097,6 +3097,7 @@
     const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
       EXT = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
       PLANE = '<svg class="vf-pl" viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.500V19l-2 1.500V22l3.500-1 3.500 1v-1.500L13 19v-5.500z"/></svg>';
+    const QR = '<svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v6h-3"/></svg>';
     const FR = { Lisbon: 'Lisbonne', Brussels: 'Bruxelles', London: 'Londres', Rome: 'Rome', Milan: 'Milan', Venice: 'Venise', Florence: 'Florence', Naples: 'Naples', Turin: 'Turin', Genoa: 'Gênes', Barcelona: 'Barcelone', Sevilla: 'Séville', Valencia: 'Valence', Athens: 'Athènes', Vienna: 'Vienne', Prague: 'Prague', Warsaw: 'Varsovie', 'Kraków': 'Cracovie', Copenhagen: 'Copenhague', Moscow: 'Moscou', Geneva: 'Genève', 'Köln': 'Cologne', Munich: 'Munich', Hamburg: 'Hambourg', Frankfurt: 'Francfort', Antwerpen: 'Anvers', Gent: 'Gand', Brugge: 'Bruges', 'The Hague': 'La Haye', Edinburgh: 'Édimbourg', Bucharest: 'Bucarest', 'Reykjavík': 'Reykjavik', Marrakesh: 'Marrakech', Tangier: 'Tanger', Algiers: 'Alger', Cairo: 'Le Caire', Beijing: 'Pékin', Seoul: 'Séoul', Singapore: 'Singapour', 'New York City': 'New York', 'Mexico City': 'Mexico', Havana: 'La Havane', 'Montréal': 'Montréal', Jerusalem: 'Jérusalem', Dubai: 'Dubaï', Luxembourg: 'Luxembourg' };
     const fr = n => FR[n] || n;
     const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -3233,7 +3234,7 @@
     const home = async () => { if (!orig && state.home) { const l = await loadCities(state.home); orig = l[0] ? l[0][0] : ''; } };
     const gUrl = () => { const to = cur.city || cur.wn || info(cur.code).name; return 'https://www.google.com/travel/flights?hl=fr&curr=EUR&q=' + encodeURIComponent(`Flights ${orig ? `from ${orig} ` : ''}to ${to} on ${cur.from}${cur.to > cur.from ? ` through ${cur.to}` : ''}`); };
     function flights() {
-      q('#vfl').innerHTML = cur.fl.map((x, i) => `<button class="vtk" data-ef="${i}"><div class="vtk-a"><span><b>${x.t1 || '--:--'}</b><small>${esc(x.a)}</small></span><svg class="vtk-p" viewBox="0 0 120 44"><path d="M6 38Q60 -14 114 38" pathLength="1"/><circle cx="6" cy="38" r="3"/><circle cx="114" cy="38" r="3"/></svg><i class="vtk-f">${PLANE}</i><span><b>${x.t2 || '--:--'}</b><small>${esc(x.b)}</small></span></div><div class="vtk-b"><span>${x.d ? f(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}</span><b>${esc(x.n)}</b></div></button>`).join('')
+      q('#vfl').innerHTML = cur.fl.map((x, i) => `<button class="vtk" data-ef="${i}"><div class="vtk-a"><span><b>${x.t1 || '--:--'}</b><small>${esc(x.a)}</small></span><svg class="vtk-p" viewBox="0 0 120 44"><path d="M6 38Q60 -14 114 38" pathLength="1"/><circle cx="6" cy="38" r="3"/><circle cx="114" cy="38" r="3"/></svg><i class="vtk-f">${PLANE}</i><span><b>${x.t2 || '--:--'}</b><small>${esc(x.b)}</small></span></div><div class="vtk-b"><span>${x.d ? f(x.d, { weekday: 'long', day: 'numeric', month: 'long' }) : ''}</span><b>${esc(x.n)}</b></div></button><button class="vbtn vpb${(x.q || []).length ? ' go' : ''}" data-pass="${i}">${QR}${(x.q || []).length ? 'Afficher ma carte d\'embarquement' : 'Ajouter ma carte d\'embarquement'}</button>`).join('')
         + (cur.to >= today() ? `<a class="vbtn${cur.fl.length ? '' : ' go'}" href="${esc(gUrl())}" target="_blank" rel="noopener">Chercher sur Google Flights${EXT}</a>` : '')
         + `<button class="vbtn" data-act="fl">${PLUS}${cur.fl.length ? 'Ajouter un vol' : "J'ai déjà mon vol"}</button>`;
     }
@@ -3250,7 +3251,7 @@
       W.classList.add('show');
     }
     const shut = () => { W.classList.remove('show'); bk = null; document.activeElement && document.activeElement.blur(); };
-    const wback = () => { if (!W.classList.contains('show')) return false; const b = bk; b ? b() : shut(); return true; };
+    const wback = () => { if (P.classList.contains('show')) { hidePass(); return true; } if (!W.classList.contains('show')) return false; const b = bk; b ? b() : shut(); return true; };
     const SEARCH = p => `<div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="vq" type="search" placeholder="${p}" autocomplete="off"></div><ul class="vlist" id="vl"></ul>`;
     function pickCountry(fwd = true) {
       page('Où vas-tu ?', SEARCH('Rechercher un pays'), null, fwd);
@@ -3330,7 +3331,7 @@
       const d = x || { a: ret ? cur.fl[0].b : A, b: ret ? cur.fl[0].a : B, d: ret ? cur.to : cur.from, t1: '', t2: '', n: '' };
       form(x ? 'Modifier le vol' : ret ? 'Vol retour' : 'Ton vol', `<div class="v2">${F('vf-a', 'Départ', 'text', d.a, 'Bruxelles')}${F('vf-1', 'Heure', 'time', d.t1)}</div><div class="v2">${F('vf-b', 'Arrivée', 'text', d.b, 'Lisbonne')}${F('vf-2', 'Heure', 'time', d.t2)}</div>${F('vf-d', 'Date', 'date', d.d)}${F('vf-n', 'Numéro de vol', 'text', d.n, 'SN 3815')}`, x && (() => { cur.fl.splice(i, 1); flights(); }), () => {
         if (!val('vf-a') || !val('vf-b')) { toast('Indique le départ et l\'arrivée'); return false; }
-        const v = { a: val('vf-a'), b: val('vf-b'), d: val('vf-d'), t1: val('vf-1'), t2: val('vf-2'), n: val('vf-n') };
+        const v = { a: val('vf-a'), b: val('vf-b'), d: val('vf-d'), t1: val('vf-1'), t2: val('vf-2'), n: val('vf-n'), ...(x && x.q ? { q: x.q } : {}) };
         x ? cur.fl[i] = v : cur.fl.push(v);
         cur.fl.sort((p, r) => (p.d + p.t1).localeCompare(r.d + r.t1)); flights();
       });
@@ -3370,6 +3371,7 @@
       if (d.ck) { const a = t.acts[sel][+d.ck]; a.ok = a.ok ? 0 : 1; b.parentNode.classList.toggle('ok', !!a.ok); return save(); }
       if (d.ea) return editAct(+d.ea);
       if (d.ef) return editFl(+d.ef);
+      if (d.pass) return (cur.fl[+d.pass].q || []).length ? showPass(cur.fl[+d.pass]) : addPass(cur.fl[+d.pass]);
       if (d.es) return editSt(+d.es);
       if (d.act === 'close') return close();
       if (d.act === 'act') return editAct();
@@ -3384,6 +3386,79 @@
       if (d.act === 'del' && await ask(`Supprimer le voyage à ${title(t)} ?`, 'Supprimer')) { state.trips = state.trips.filter(x => x !== t); save(); close(); }
     });
 
+    /* cartes d'embarquement : le code est repéré, recadré puis relu pour être sûr qu'il passe */
+    const P = $('#vp');
+    let passOf = null;
+    const zxing = () => (window.ZXing ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/zxing.js'; s.onload = ok; s.onerror = no; document.head.append(s); }));
+    const draw = (src, x, y, w, h, W0, H0, pad = 0) => { const c = document.createElement('canvas'), g = (c.width = Math.round(W0 + pad * 2), c.height = Math.round(H0 + pad * 2), c.getContext('2d')); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, x, y, w, h, pad, pad, W0, H0); return c; };
+    function decode(c) {
+      const Z = window.ZXing, B = Z.BarcodeFormat, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, l = new Uint8ClampedArray(c.width * c.height);
+      for (let i = 0, j = 0; j < l.length; i += 4, j++) l[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+      const src = new Z.RGBLuminanceSource(l, c.width, c.height), hints = new Map([[Z.DecodeHintType.TRY_HARDER, true]]);
+      for (const R of [Z.QRCodeReader, Z.AztecCodeReader, Z.PDF417Reader, Z.DataMatrixReader])
+        for (const Bin of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) { try { const r = new R().decode(new Z.BinaryBitmap(new Bin(src)), hints); if (r && r.getText()) return r; } catch {} }
+      return null;
+    }
+    async function readPass(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; }), w = im.naturalWidth, h = im.naturalHeight;
+        await zxing();
+        for (const max of [1500, 900, 2400]) {
+          const k = Math.min(1, max / Math.max(w, h));
+          if (max > 1500 && k === 1 && Math.max(w, h) <= 1500) break;
+          const r = decode(draw(im, 0, 0, w, h, w * k, h * k)), pt = r && (r.getResultPoints() || []).filter(Boolean);
+          if (!r || pt.length < 2) continue;
+          const xs = pt.map(p => p.getX() / k), ys = pt.map(p => p.getY() / k), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+          const long = Math.max(x1 - x0, y1 - y0), flat = Math.min(x1 - x0, y1 - y0) < long * .5 ? .25 : 1;
+          for (const f of [.34, .5, .8]) {
+            const m = long * f * flat, a = Math.max(0, x0 - m), b = Math.max(0, y0 - m), cw = Math.min(w, x1 + m) - a, ch = Math.min(h, y1 + m) - b, z = Math.min(1, 900 / Math.max(cw, ch));
+            const c = draw(im, a, b, cw, ch, cw * z, ch * z, 24), again = decode(c);
+            if (again && again.getText() === r.getText()) { const png = c.toDataURL('image/png'); return { i: png.length < 9e4 ? png : c.toDataURL('image/jpeg', .9), t: r.getText() }; }
+          }
+        }
+        const k = Math.min(1, 1300 / Math.max(w, h));
+        return { i: draw(im, 0, 0, w, h, w * k, h * k).toDataURL('image/jpeg', .82), t: '' };
+      } finally { URL.revokeObjectURL(url); }
+    }
+    const addPass = x => { passOf = x; $('#vp-file').value = ''; $('#vp-file').click(); };
+    $('#vp-file').onchange = async e => {
+      const file = e.target.files[0], x = passOf; if (!file || !x) return;
+      busy(true);
+      await new Promise(r => setTimeout(r, 60));
+      let r; try { r = await readPass(file); } catch { busy(false); return toast('Image illisible'); }
+      busy(false);
+      // format IATA des cartes d'embarquement : prénom, vol et siège à positions fixes
+      const b = /^M\d.{20}/.test(r.t) && r.t.length >= 52 ? r.t : '', first = b && (b.slice(2, 22).split('/')[1] || '').trim().replace(/\s?(MR|MRS|MS|MISS|MSTR)$/, '').toLowerCase();
+      const p = { i: r.i, s: b ? b.slice(48, 52).trim().replace(/^0+/, '') : '', p: first ? first[0].toUpperCase() + first.slice(1) : '' }, n0 = x.n;
+      (x.q || (x.q = [])).push(p);
+      if (b && !x.n) x.n = `${b.slice(36, 39).trim()} ${b.slice(39, 44).trim().replace(/^0+/, '')}`;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { x.q.pop(); x.n = n0; return toast('Plus assez de place pour cette image'); }
+      if (cur) flights();
+      showPass(x, x.q.length - 1);
+      if (!r.t) toast('Code non repéré, image gardée entière');
+    };
+    const bright = on => { try { const p = Plugins.Screen && Plugins.Screen.bright({ on }); p && p.catch && p.catch(() => {}); } catch {} };
+    function showPass(x, at = 0) {
+      passOf = x;
+      P.innerHTML = `<div class="vp-top"><button data-p="x" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><button data-p="del">Retirer</button></div>
+        <h2>${esc(x.a)}<svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>${esc(x.b)}</h2><p class="vp-s">${[x.d && f(x.d, { day: 'numeric', month: 'long' }), x.t1, esc(x.n)].filter(Boolean).join(' · ')}</p>
+        <div class="vp-l">${x.q.map(p => `<figure><img src="${p.i}" alt="Code de la carte d'embarquement"><figcaption>${[esc(p.p), p.s && `Siège ${esc(p.s)}`].filter(Boolean).join(' · ')}</figcaption></figure>`).join('')}</div>
+        <div class="vp-d">${x.q.length > 1 ? x.q.map(() => '<i></i>').join('') : ''}</div><button class="vbtn" data-p="add">${PLUS}Ajouter un passager</button>`;
+      const l = P.querySelector('.vp-l'), dots = () => P.querySelectorAll('.vp-d i').forEach((d, i) => d.classList.toggle('on', i === Math.round(l.scrollLeft / l.clientWidth)));
+      l.onscroll = dots; P.classList.add('show'); l.scrollLeft = at * l.clientWidth; dots(); bright(true);
+    }
+    const hidePass = () => { P.classList.remove('show'); bright(false); };
+    P.addEventListener('click', async e => {
+      const b = e.target.closest('[data-p]'), x = passOf; if (!b || !x) return;
+      if (b.dataset.p === 'x') return hidePass();
+      if (b.dataset.p === 'add') return addPass(x);
+      const l = P.querySelector('.vp-l'), i = Math.round(l.scrollLeft / l.clientWidth);
+      if (!await ask('Retirer cette carte d\'embarquement ?', 'Retirer')) return;
+      x.q.splice(i, 1); save(); if (cur) flights();
+      x.q.length ? showPass(x, Math.max(0, i - 1)) : hidePass();
+    });
+
     /* fusion d'une sauvegarde : on ne garde que ce qui a la bonne forme */
     const S = (v, n = 300) => String(v == null ? '' : v).slice(0, n), DAY = /^\d{4}-\d\d-\d\d$/, HM = v => (/^\d\d:\d\d$/.test(v) ? v : '');
     function merge(list) {
@@ -3394,7 +3469,7 @@
         const arr = v => (Array.isArray(v) ? v.filter(Boolean) : []);
         const c = arr(t.c).map(Number);
         state.trips.push({ id: t.id, code: t.code, city: S(t.city), wn: S(t.wn), c: c.length === 2 && c.every(isFinite) ? c : [], from: t.from, to: t.to, acts: A,
-          fl: arr(t.fl).map(x => ({ a: S(x.a), b: S(x.b), d: DAY.test(x.d) ? x.d : '', t1: HM(x.t1), t2: HM(x.t2), n: S(x.n) })),
+          fl: arr(t.fl).map(x => ({ a: S(x.a), b: S(x.b), d: DAY.test(x.d) ? x.d : '', t1: HM(x.t1), t2: HM(x.t2), n: S(x.n), q: arr(x.q).filter(p => /^data:image\/(png|jpeg);base64,[\w+/=]+$/.test(p.i)).map(p => ({ i: p.i, s: S(p.s, 5), p: S(p.p, 40) })) })),
           st: arr(t.st).map(x => ({ n: S(x.n), i: S(x.i), u: /^https?:\/\//i.test(x.u) ? S(x.u, 2000) : '' })), ...(t.done ? { done: 1 } : {}) });
       });
     }

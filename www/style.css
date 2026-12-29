@@ -1536,3 +1536,15 @@ button.row:active { background: var(--surface-2); }
 .vhero::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 26px; background: linear-gradient(transparent, var(--bg)); animation: fade .4s .3s both; }
 .vfoot { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--safe-bottom) + 104px); pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--bg) 0%, transparent), var(--bg) 66%); }
 .vcal, .vcal-r, #vok { flex: none; }
+.vpb { margin: 0 0 26px; }
+#vp { position: fixed; inset: 0; z-index: 27; background: #fff; color: #111; display: flex; flex-direction: column; padding: calc(var(--safe-top) + 14px) 24px calc(var(--safe-bottom) + 20px); visibility: hidden; opacity: 0; transform: translateY(60px); transition: opacity .25s, transform .45s var(--out), visibility 0s .45s; }
+#vp.show { visibility: visible; opacity: 1; transform: none; transition: opacity .2s, transform .45s var(--out); }
+.vp-top { display: flex; justify-content: space-between; align-items: center; } .vp-top button { height: 46px; min-width: 46px; display: grid; place-items: center; border-radius: 23px; background: #EFEFF1; font-size: 16px; font-weight: 600; } .vp-top button + button { padding: 0 20px; } .vp-top svg { width: 22px; height: 22px; stroke-width: 2.2; }
+#vp h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 30px 0 6px; font-size: 32px; font-weight: 700; letter-spacing: -1px; line-height: 1.08; } #vp h2 svg { width: 26px; height: 26px; stroke-width: 2.4; }
+.vp-s { margin: 0; font-size: 18px; color: #5B5B62; }
+.vp-l { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -24px; }
+.vp-l figure { flex: 0 0 100%; min-height: 0; margin: 0; padding: 14px 24px; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.vp-l img { width: 100%; max-width: 400px; min-height: 0; flex: 0 1 auto; object-fit: contain; } .show .vp-l img { animation: ppPop .55s var(--out) both .1s; }
+.vp-l figcaption { font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+.vp-d { display: flex; justify-content: center; gap: 8px; height: 10px; } .vp-d i { width: 8px; height: 8px; border-radius: 50%; background: #D5D5DA; transition: background .2s, transform .3s var(--spring); } .vp-d i.on { background: #111; transform: scale(1.2); }
+#vp .vbtn { background: #EFEFF1; color: #111; }
