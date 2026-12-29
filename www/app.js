@@ -3199,6 +3199,7 @@
       const pull = n => loadWx(t).then(ok => { if (cur !== t) return; if (ok) meteo(); else if (ok === false && n) setTimeout(() => cur === t && pull(n - 1), 2500); else if (ok === false) meteo(true); });
       pull(2);
       home().then(() => cur === t && flights());
+      setTimeout(() => cur === t && t.st.forEach(grab), 900);
     }
     function close() {
       if (!cur) return false;
@@ -3223,7 +3224,7 @@
     }
     function meteo(fail) {
       const w = wOf(cur, sel), past = sel < today();
-      q('#vwx').innerHTML = `<div class="vwx k-${w ? w[0] : 'x'}"><div><small>${f(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</small>${w ? `<strong>${w[1]}°</strong><b>${w[3] ? LABEL[w[0]] : 'Temps habituel'}</b><span>${w[2]}° la nuit${cur.wn ? ` · ${esc(fr(cur.wn))}` : ''}</span>` : `<b class="wait">${past ? 'Journée passée' : fail || !cur.c.length ? 'Météo indisponible' : 'Météo…'}</b>`}</div>${w ? art(w[0]) : ''}</div>${w ? '<p class="vsrc">Météo : Open-Meteo.com</p>' : ''}`;
+      q('#vwx').innerHTML = `<div class="vwx k-${w ? w[0] : 'x'}"><div><small>${f(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</small>${w ? `<strong>${w[1]}°</strong><b>${w[3] ? LABEL[w[0]] : 'Temps habituel'}</b><span>${w[2]}° la nuit${cur.wn ? ` · ${esc(fr(cur.wn))}` : ''}</span>` : `<b class="wait">${past ? 'Journée passée' : fail || !cur.c.length ? 'Météo indisponible' : 'Météo…'}</b>`}</div>${w ? art(w[0]) : ''}</div>${w && !w[3] ? `<p class="vhab">Ce n'est pas encore une prévision : c'est la moyenne des 3 dernières années à cette période. La vraie météo arrive le ${f(plus(sel, -15), { day: 'numeric', month: 'long' })}.</p>` : ''}`;
     }
     function acts(anim) {
       const l = cur.acts[sel] || [];
@@ -3265,7 +3266,7 @@
       const key = t.c.map(v => v.toFixed(2)).join(), where = place(t);
       const paint = busyNow => {
         const l = (dis[key] || { l: [] }).l;
-        el.innerHTML = `<h2>À découvrir</h2>${l.length ? `<div class="vsee">${l.map((x, i) => `<div class="vs" style="--n:${Math.min(i, 4)}"><a href="${esc(maps(`${x.n}, ${where}`))}" target="_blank" rel="noopener"><img src="${esc(x.i)}?width=500" alt="" loading="lazy"><i></i><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span></a><button data-see="${i}" class="${planned(x.n) ? 'on' : ''}" aria-label="Ajouter au programme">${PLUS}${CHECK}</button></div>`).join('')}</div><p class="vsrc">Wikidata, photos Wikimedia Commons</p>` : busyNow ? '<div class="vsee"><div class="vs sk"></div><div class="vs sk"></div></div>' : ''}
+        el.innerHTML = `<h2>À découvrir</h2>${l.length ? `<div class="vsee">${l.map((x, i) => `<div class="vs" style="--n:${Math.min(i, 4)}"><a href="${esc(maps(`${x.n}, ${where}`))}" target="_blank" rel="noopener"><img src="${esc(x.i)}?width=500" alt="" loading="lazy"><i></i><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span></a><button data-see="${i}" class="${planned(x.n) ? 'on' : ''}" aria-label="Ajouter au programme">${PLUS}${CHECK}</button></div>`).join('')}</div>` : busyNow ? '<div class="vsee"><div class="vs sk"></div><div class="vs sk"></div></div>' : ''}
           <h3 class="vh3">Où manger</h3><div class="vfood">${FOOD.map(([n, k, c, ic]) => `<a href="${esc(maps(`${k} ${where}`))}" target="_blank" rel="noopener" style="background:${c}"><svg viewBox="0 0 24 24">${ic}</svg><b>${n}</b></a>`).join('')}</div>
           <a class="vbtn" href="${esc(`https://www.getyourguide.fr/s/?q=${encodeURIComponent(where)}&date_from=${t.from > today() ? t.from : today()}&date_to=${t.to}`)}" target="_blank" rel="noopener">Activités GetYourGuide${EXT}</a>`;
       };
@@ -3281,9 +3282,46 @@
         + `<button class="vbtn" data-act="fl">${PLUS}${cur.fl.length ? 'Ajouter un vol' : "J'ai déjà mon vol"}</button>`;
     }
     function stays() {
-      q('#vst').innerHTML = cur.st.map((s, i) => { let h = ''; try { h = new URL(s.u).hostname; } catch {} return `<div class="vstay"><button data-es="${i}"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span><b>${esc(s.n)}</b>${s.i ? `<small>${esc(s.i)}</small>` : ''}</span></button>${h ? `<a class="vbtn" href="${esc(s.u)}" target="_blank" rel="noopener">${/(^|\.)airbnb\./.test(h) ? 'Ouvrir dans Airbnb' : /(^|\.)booking\.com$/.test(h) ? 'Ouvrir dans Booking' : 'Ouvrir le lien'}${EXT}</a>` : ''}</div>`; }).join('')
+      q('#vst').innerHTML = cur.st.map((s, i) => { let h = ''; try { h = new URL(s.u).hostname; } catch {} return `<div class="vstay">${s.p ? `<img class="vsp" src="${s.p}" alt="">` : s.w ? '<div class="vsp sk"></div>' : ''}<button data-es="${i}"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span><b>${esc(s.n)}</b>${s.i ? `<small>${esc(s.i)}</small>` : ''}</span></button>${h ? `<a class="vbtn" href="${esc(s.u)}" target="_blank" rel="noopener">${/(^|\.)airbnb\./.test(h) ? 'Ouvrir dans Airbnb' : /(^|\.)booking\.com$/.test(h) ? 'Ouvrir dans Booking' : 'Ouvrir le lien'}${EXT}</a>` : ''}${s.p || s.w ? '' : `<button class="vbtn" data-sp="${i}">${PLUS}Ajouter une photo</button>`}</div>`; }).join('')
         + `<button class="vbtn" data-act="st">${PLUS}Ajouter un logement</button>`;
     }
+
+    /* photo et nom du logement, lus dans l'aperçu public de la page */
+    const HTTP = Plugins.CapacitorHttp;
+    const shrink = async src => {
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }), k = Math.min(1, 720 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', .76);
+    };
+    const setPic = (s, p) => { const old = s.p; s.p = p; delete s.w; try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { if (old) s.p = old; else delete s.p; toast('Plus assez de place pour cette photo'); return false; } };
+    async function grab(s) {
+      if (!HTTP || !s.u || s.p || s.w) return;
+      const url = s.u, headers = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9' }, opt = { method: 'GET', headers, connectTimeout: 12000, readTimeout: 15000 };
+      const show = () => { if (cur && cur.st.includes(s)) stays(); };
+      Object.defineProperty(s, 'w', { value: 1, configurable: true, enumerable: false }); show();
+      try {
+        const r = await HTTP.request({ ...opt, url, responseType: 'text' }), doc = new DOMParser().parseFromString(String(r.data), 'text/html'), og = k => (doc.querySelector(`meta[property="og:${k}"]`) || { content: '' }).content;
+        const img = og('image'), parts = og('title').split(' · ').map(x => x.trim()).filter(Boolean);
+        if (s.u !== url) return;
+        if (/(^|\.)airbnb\./.test(new URL(url).hostname) && parts.length > 1) {
+          if (s.n === 'Logement Airbnb') s.n = parts.slice(0, 2).join(' · ').slice(0, 120);
+          if (!s.i) s.i = parts.slice(2, 5).join(' · ').slice(0, 120);
+          save();
+        }
+        if (/^https:\/\//.test(img)) {
+          const b = await HTTP.request({ ...opt, url: img, responseType: 'blob' }), pic = await shrink(`data:image/jpeg;base64,${String(b.data).replace(/\s/g, '')}`);
+          if (s.u === url) setPic(s, pic);
+        }
+      } catch {} finally { delete s.w; show(); }
+    }
+    let picOf = null;
+    $('#vs-file').onchange = async e => {
+      const file = e.target.files[0], s = picOf; if (!file || !s) return;
+      const url = URL.createObjectURL(file);
+      try { setPic(s, await shrink(url)); } catch { toast('Image illisible'); } finally { URL.revokeObjectURL(url); }
+      if (cur) stays();
+    };
 
     /* saisie plein écran */
     let bk = null, submit = null;
@@ -3386,7 +3424,8 @@
         if (raw && !u) { toast('Ce lien ne marche pas'); return false; }
         if (!u && !val('vs-n')) { toast('Ajoute un lien ou un nom'); return false; }
         const v = { u, n: val('vs-n') || (/airbnb/i.test(u) ? 'Logement Airbnb' : 'Logement'), i: val('vs-i') };
-        s ? cur.st[i] = v : cur.st.push(v); stays();
+        if (s && s.p && s.u === u) v.p = s.p;
+        s ? cur.st[i] = v : cur.st.push(v); stays(); grab(v);
       });
     }
 
@@ -3424,6 +3463,7 @@
       if (d.ef) return editFl(+d.ef);
       if (d.pass) return (cur.fl[+d.pass].q || []).length ? showPass(cur.fl[+d.pass]) : addPass(cur.fl[+d.pass]);
       if (d.es) return editSt(+d.es);
+      if (d.sp) { picOf = t.st[+d.sp]; $('#vs-file').value = ''; return $('#vs-file').click(); }
       if (d.act === 'close') return close();
       if (d.act === 'act') return editAct();
       if (d.act === 'fl') return editFl();
@@ -3521,7 +3561,7 @@
         const c = arr(t.c).map(Number);
         state.trips.push({ id: t.id, code: t.code, city: S(t.city), wn: S(t.wn), c: c.length === 2 && c.every(isFinite) ? c : [], from: t.from, to: t.to, acts: A,
           fl: arr(t.fl).map(x => ({ a: S(x.a), b: S(x.b), d: DAY.test(x.d) ? x.d : '', t1: HM(x.t1), t2: HM(x.t2), n: S(x.n), q: arr(x.q).filter(p => /^data:image\/(png|jpeg);base64,[\w+/=]+$/.test(p.i)).map(p => ({ i: p.i, s: S(p.s, 5), p: S(p.p, 40) })) })),
-          st: arr(t.st).map(x => ({ n: S(x.n), i: S(x.i), u: /^https?:\/\//i.test(x.u) ? S(x.u, 2000) : '' })), ...(t.done ? { done: 1 } : {}) });
+          st: arr(t.st).map(x => ({ n: S(x.n), i: S(x.i), u: /^https?:\/\//i.test(x.u) ? S(x.u, 2000) : '', ...(/^data:image\/jpeg;base64,[\w+/=]+$/.test(x.p) ? { p: x.p } : {}) })), ...(t.done ? { done: 1 } : {}) });
       });
     }
     return { render: () => { if (!cur) render(); }, back: () => close(), wback, merge };
