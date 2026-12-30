@@ -1,0 +1,78 @@
+name: Build Windows
+
+on:
+  push:
+    paths: ['desktop/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: www
+          path: www
+          retention-days: 1
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: www
+          path: www
+
+      - name: Installateur
+        run: |
+          npm ci
+          npm run dist
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      - name: Installation et essai sur Windows
+        shell: pwsh
+        run: |
+          Start-Process -Wait -FilePath (Get-Item dist/Nomad-Setup-*.exe).FullName -ArgumentList '/S'
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Nomad.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Nomad.exe introuvable après installation' }
+          node test/essai.js $exe.FullName
+          if ($LASTEXITCODE) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Nomad-PC-v${{ env.VERSION }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/essai/*.png
+
+      - name: Release avec l'installateur
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-v${{ env.VERSION }}
+          name: Nomad PC v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          files: desktop/dist/Nomad-Setup-*.exe
+          overwrite_files: true
+          make_latest: false

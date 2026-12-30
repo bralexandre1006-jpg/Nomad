@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Nomad</title><link rel="stylesheet" href="app.css"></head>
+<body class="boot">
+<canvas id="gl"></canvas><div id="shade"></div>
+<header id="bar">
+  <div class="brand">Nomad</div>
+  <nav id="nav"><i></i><button data-v="globe" class="on">Globe</button><button data-v="trips">Voyages</button><button data-v="pass">Passeport</button><button data-v="cards">Collections</button><button data-v="me">Profil</button></nav>
+  <div class="right">
+    <button id="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Rechercher<kbd>Ctrl K</kbd></button>
+    <div class="win"><button data-w="min" aria-label="Réduire"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button><button data-w="max" aria-label="Agrandir"><svg viewBox="0 0 12 12"><path d="M1.5 1.5h9v9h-9z"/></svg></button><button data-w="close" class="x" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="m1.5 1.5 9 9M10.5 1.5l-9 9"/></svg></button></div>
+  </div>
+</header>
+<section class="v on" id="globe"><div class="count"><b id="cn">0</b><span><em id="cl"></em><small id="cs"></small></span></div><div id="years"></div></section>
+<section class="v" id="trips"></section>
+<section class="v" id="pass"></section>
+<section class="v" id="cards"><h1>Collections</h1><div id="deck"></div><p id="dk"></p></section>
+<section class="v" id="me"></section>
+<aside id="panel"></aside>
+<div id="tip"></div>
+<div id="hello"></div>
+<div id="pal" class="ov"><div class="box"><input id="q" autocomplete="off" spellcheck="false"><ul id="res"></ul></div></div>
+<div id="dlg" class="ov"><form class="box"></form></div>
+<div id="see" class="ov"></div>
+<div id="toast" role="status"></div>
+<div id="intro"><h1><i>N</i><i>O</i><i>M</i><i>A</i><i>D</i></h1></div>
+<input type="file" id="f-json" accept=".json,application/json" hidden><input type="file" id="f-img" accept="image/jpeg,image/png,image/webp" multiple hidden>
+<script src="/vendor/d3.min.js"></script><script src="/vendor/topojson-client.min.js"></script><script src="/data/countries.js"></script><script src="/data/continents.js"></script><script src="/data/world.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
