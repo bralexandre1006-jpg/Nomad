@@ -3,7 +3,9 @@
 <head><meta charset="utf-8"><title>Nomad, widget</title><link rel="stylesheet" href="widget.css"></head>
 <body>
 <div id="shadow"></div><canvas id="g"></canvas>
-<div id="cap"><b></b><span></span><button data-a="open" aria-label="Ouvrir Nomad"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button></div>
+<div id="pull" class="rb" title="Taille"><svg viewBox="0 0 24 24"><path d="M9 5H5v4M5 5l14 14M15 19h4v-4"/></svg></div>
+<div id="mv" class="rb" title="Déplacer"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9.500 5.500 12 3l2.500 2.500M9.500 18.500 12 21l2.500-2.500M5.500 9.500 3 12l2.500 2.500M18.500 9.500 21 12l-2.500 2.500"/></svg></div>
+<button id="lk" class="rb" data-k="lock" role="switch" aria-label="Verrouiller la place" title="Verrouiller la place"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path class="o" d="M8 11V8a4 4 0 0 1 7.700-1.500"/><path class="c" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
 <div id="tip"></div>
 <div id="menu"><button data-a="open">Ouvrir Nomad</button><div class="t">Taille</div><div class="seg"><button data-s="s">Petit</button><button data-s="m">Moyen</button><button data-s="l">Grand</button></div><button data-k="top" role="switch">Toujours visible<i></i></button><button data-k="lock" role="switch">Verrouiller la place<i></i></button><button data-k="boot" role="switch">Lancer avec Windows<i></i></button><button data-a="hide">Masquer le widget</button></div>
 <script src="/vendor/d3.min.js"></script><script src="/vendor/topojson-client.min.js"></script><script src="/data/countries.js"></script><script src="/data/continents.js"></script><script src="/data/world.js"></script>

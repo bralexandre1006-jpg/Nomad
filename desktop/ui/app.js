@@ -301,7 +301,7 @@ function layout() {
 }
 
 /* ---------- profil ---------- */
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 let wid = false; if (window.pc) { const f = () => pc.widget('state').then(r => { wid = r.on; const b = $('[data-a=widget]'); if (b) b.setAttribute('aria-checked', wid); }); f(); pc.onWidget(f); }
 const L = link({ state, known: c => !!info(c), photos, count: async () => { counts = await photos.counts(); }, busy: () => !!$('.ov.on') || (/INPUT/.test(document.activeElement.tagName) && !!document.activeElement.value), changed: refresh, status: () => { const e = $('#lk'); if (e) e.innerHTML = linkRow(); } });
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : `à ${new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
@@ -337,7 +337,7 @@ $('#me').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.col) { state.color = d.col; keep(); paint(); $$('.sw button').forEach(x => x.classList.toggle('on', x === b)); }
   if (d.tg) { state[d.tg] = !state[d.tg]; b.setAttribute('aria-checked', state[d.tg]); keep(); sync(); }
-  if (d.a === 'widget') { wid = (await pc.widget('set', 'on', !wid)).on; b.setAttribute('aria-checked', wid); if (wid) toast('Clic droit sur la Terre pour régler le widget'); }
+  if (d.a === 'widget') { wid = (await pc.widget('set', 'on', !wid)).on; b.setAttribute('aria-checked', wid); if (wid) toast('Fais tourner la Terre à la souris, molette pour la taille'); }
   if (d.a === 'link') connect(); if (d.a === 'unlink') { await L.off(); toast('PC déconnecté'); }
   if (d.a === 'home') askHome(() => profile()); if (d.a === 'import') $('#f-json').click();
   if (d.a === 'export') { toast('Préparation de la sauvegarde…'); try { await exportFile(); } catch { toast('Échec de l\'export'); } }

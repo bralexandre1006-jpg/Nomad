@@ -73,7 +73,7 @@ ipcMain.handle('image', async (e, url) => { try { const { b, type } = await get(
 /* l'erreur voyage dans la réponse pour garder un message propre */
 ipcMain.handle('drive', async (e, f, ...a) => { try { if (!Object.hasOwn(drive, f)) throw new Error('inconnu'); const v = await drive[f](...a); if (f === 'connect' && win) win.focus(); return { v }; } catch (x) { return { e: /net::|abort|timeout/i.test(x.message + x.name) ? 'HORS_LIGNE' : x.message }; } });
 
-ipcMain.handle('widget', (e, a, k, v) => { if (a === 'open') front(); if (a === 'mouse') return widget.mouse(k); if (a === 'set') widget.set(k, v); if (a === 'hide') { widget.set('on', false); if (win && !win.isVisible()) app.quit(); else win.webContents.send('widget'); } return widget.state(); });
+ipcMain.handle('widget', (e, a, k, v) => { if (a === 'open') front(); if (a === 'mouse') return widget.mouse(k, v); if (a === 'set') widget.set(k, v); if (a === 'hide') { widget.set('on', false); if (win && !win.isVisible()) app.quit(); else win.webContents.send('widget'); } return widget.state(); });
 
 app.whenReady().then(() => { protocol.handle('nomad', serve); open(); widget.watch(); widget.show(); });
 app.on('window-all-closed', () => app.quit());

@@ -10,7 +10,7 @@ const launch = async () => { const app = await _electron.launch({ executablePath
   await p.keyboard.press('Control+k'); await p.keyboard.type('ital'); await p.keyboard.press('Enter'); await p.waitForSelector('#panel.on'); assert.equal(await p.textContent('#panel h2'), 'Italie'); await p.waitForTimeout(2500); await p.screenshot({ path: path.join(out, 'pays.png') });
   for (const v of ['trips', 'pass', 'cards', 'me']) { await p.click(`[data-v=${v}]`); await p.waitForTimeout(2300); await p.screenshot({ path: path.join(out, v + '.png') }); }
   const next = app.waitForEvent('window'); await p.click('[data-a=widget]'); const w = await next; w.on('pageerror', e => errors.push(e.message)); await w.waitForSelector('body.on'); await w.waitForTimeout(2500); await w.screenshot({ path: path.join(out, 'widget.png'), omitBackground: true });
-  assert.equal(await w.textContent('#cap b'), '3', 'widget à jour'); const seen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(x => [x.getTitle(), x.isVisible(), x.isMinimized()]));
+  assert.equal(await w.evaluate(() => document.body.dataset.n), '3', 'widget à jour'); const seen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(x => [x.getTitle(), x.isVisible(), x.isMinimized()]));
   if (process.platform === 'win32') {
     assert.equal((await p.evaluate(() => pc.widget('state'))).pinned, true, 'widget attaché au bureau');
     const ps = c => { try { require('node:child_process').execFileSync('powershell', ['-NoProfile', '-Command', c], { timeout: 30000 }); } catch (e) { console.log('bureau non vérifié :', e.message.split('\n')[0]); } };
