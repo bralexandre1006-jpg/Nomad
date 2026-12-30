@@ -1990,6 +1990,15 @@
     }
     return null;
   }
+  /* miniature de vidéo absente ou vide (fréquent avec les vidéos iPhone) : refaite par Android */
+  async function mendThumb(p) {
+    if (p.type !== 'video' || !NATIVE_FS || !Plugins.MediaImport) return false;
+    const r = await Plugins.MediaImport.thumb({ file: p.file, thumb: p.thumbFile || '' }).catch(() => null);
+    if (!r || !r.thumb) return false;
+    if (r.thumb !== p.thumbFile) { p.thumbFile = r.thumb; if (r.dur) p.dur = r.dur / 1000; await PhotoDB.add(p); }
+    return true;
+  }
+  setTimeout(async () => { if (NATIVE_FS) for (const p of await PhotoDB.all().catch(() => [])) if (p.type === 'video' && p.file) await mendThumb(p).catch(() => {}); }, 6000);
   function queueThumb(p, cb) {
     thumbQueue.push([p, cb]);
     if (!thumbBusy) pumpThumbs();
@@ -2013,13 +2022,16 @@
     thumbBusy = false;
   }
   async function fillThumb(el, p) {
-    const put = u => {
+    const put = (u, last) => {
       el.insertAdjacentHTML('afterbegin', `<img src="${u}" alt="" decoding="async">`);
+      const im = el.firstElementChild;
+      im.onerror = () => { im.remove(); if (last !== true) mend(); };
       const b = el.querySelector('.dur');
       if (b && p.dur) b.textContent = fmtDur(p.dur);
     };
+    const mend = async () => { delete p.thumbData; if (await mendThumb(p)) put(await thumbSrc(p), true); else queueThumb(p, x => put(x, true)); };
     const u = await thumbSrc(p).catch(() => null);
-    if (u) put(u); else queueThumb(p, put);
+    if (u) put(u); else mend();
   }
   async function renderGallery() {
     const list = sheet.photos;

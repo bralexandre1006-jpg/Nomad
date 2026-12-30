@@ -1,8 +1,8 @@
 /* synchro avec le téléphone par Google Drive : même moteur que l'app (sync.js) */
 import { cache, hook, save } from './store.js';
-const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }, mime = n => MIME[n.split('.').pop().toLowerCase()] || 'application/octet-stream';
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' }, mime = n => MIME[n.split('.').pop().toLowerCase()] || 'application/octet-stream';
 export function link({ state, known, photos, count, busy, changed, status }) {
-  const o = { on: false, key: false, error: '', note: '', last: 0, wait: 0, run: null }; const drop = []; let more = false, tries = 0, again = false, mute = false, timer = 0;
+  const o = { on: false, key: false, error: '', note: '', last: 0, wait: 0, run: null }; let blank = []; const drop = []; let more = false, tries = 0, again = false, mute = false, timer = 0;
   const api = async (f, ...a) => { const r = await pc.drive(f, ...a); if (r.e) throw new Error(r.e); return r.v; };
   const say = e => ({ NEED_SIGNIN: 'Reconnecte ton compte Google', HORS_LIGNE: 'Hors connexion, reprise automatique', ANNULE: 'Connexion annulée' })[e.message] || e.message;
   const ad = {
@@ -10,10 +10,11 @@ export function link({ state, known, photos, count, busy, changed, status }) {
     save: () => { mute = true; try { if (!save()) throw new Error('Plus assez de place pour enregistrer'); } finally { mute = false; } },
     drive: { list: () => api('list'), read: id => api('read', id), write: (n, id, d) => api('write', n, id, d) },
     photos: {
-      all: async () => { const l = await photos.all(); for (const p of l) if (!p.file) { p.file = `photos/${p.id}.jpg`; await photos.put(p); } return l.filter(p => !p.part).map(({ blob, thumb, ...p }) => p); },
-      put: async v => { const p = await photos.get(v.id); if (p) await photos.put({ ...v, blob: p.blob, ...(p.thumb ? { thumb: p.thumb } : {}) }); }, del: photos.del,
+      all: async () => { const l = await photos.all(); for (const p of l) if (!p.file) { p.file = `photos/${p.id}.jpg`; await photos.put(p); } blank = l.filter(p => !p.part && p.thumbFile && !(p.thumb && p.thumb.size) && p.tf !== p.thumbFile).map(({ id, thumbFile }) => ({ id, thumbFile })); return l.filter(p => !p.part).map(({ blob, thumb, ...p }) => p); },
+      put: async v => { const p = await photos.get(v.id); if (p) await photos.put({ ...v, blob: p.blob, ...(p.thumb && p.thumbFile === v.thumbFile ? { thumb: p.thumb } : {}) }); }, del: photos.del,
       send: async (v, names) => { const p = await photos.get(v.id); if (p) for (const n of names) { const b = p.file.endsWith('/' + n) ? p.blob : p.thumb; if (b) await api('write', n, '', new Uint8Array(await b.arrayBuffer()), mime(n)); } },
-      preview: async (v, id) => { if (await photos.get(v.id)) return false; await photos.put({ ...v, part: 1, thumb: new Blob([await api('get', id(v.thumbFile))], { type: 'image/jpeg' }) }); return true; },
+      lacks: () => blank,
+      preview: async (v, id) => { const p = await photos.get(v.id); if (p && (p.part || p.tf === v.thumbFile)) return false; await photos.put({ ...(p || { ...v, part: 1 }), tf: v.thumbFile, thumb: new Blob([await api('get', id(v.thumbFile))], { type: 'image/jpeg' }) }); return true; },
       fetch: async (v, id) => { const get = async f => new Blob([await api('get', id(f))], { type: mime(f) }), p = { ...v, blob: await get(v.file) }; if (v.thumbFile && id(v.thumbFile)) p.thumb = await get(v.thumbFile); await photos.put(p); return true; }
     },
     dropped: () => drop.splice(0), progress: (dir, n, all) => { o.note = `${dir === 'up' ? 'Envoi' : 'Réception'} des photos : ${n} sur ${all}`; status(); },

@@ -135,8 +135,8 @@ public class MediaImportPlugin extends Plugin {
                     putLatLng(it, videoLatLng(u));
                     try {
                         File th = new File(dir, id + "_t.jpg");
-                        long dur = videoThumb(out, th);
-                        it.put("thumb", "photos/" + th.getName());
+                        long dur = videoThumb(out, th, u);
+                        if (th.length() > 0) it.put("thumb", "photos/" + th.getName());
                         if (dur > 0) it.put("dur", dur);
                     } catch (Throwable ignored) {}
                 } else {
@@ -175,28 +175,72 @@ public class MediaImportPlugin extends Plugin {
         }
     }
 
-    private static void saveThumb(Bitmap src, File th) {
+    private static boolean saveThumb(Bitmap src, File th) {
         try {
+            // vidéos HDR (iPhone) : l'image extraite n'est pas toujours enregistrable telle quelle
+            if (src.getConfig() != Bitmap.Config.ARGB_8888) { Bitmap c = src.copy(Bitmap.Config.ARGB_8888, false); if (c != null) src = c; }
             float sc = Math.min(1f, 360f / Math.min(src.getWidth(), src.getHeight()));
             Bitmap t = sc < 1f ? Bitmap.createScaledBitmap(src, Math.max(1, Math.round(src.getWidth() * sc)), Math.max(1, Math.round(src.getHeight() * sc)), true) : src;
-            try (OutputStream os = new FileOutputStream(th)) { t.compress(Bitmap.CompressFormat.JPEG, 74, os); }
+            boolean ok;
+            try (OutputStream os = new FileOutputStream(th)) { ok = t.compress(Bitmap.CompressFormat.JPEG, 74, os); }
             if (t != src) t.recycle();
+            if (ok && th.length() > 0) return true;
         } catch (Throwable ignored) {}
+        th.delete();
+        return false;
     }
 
-    private long videoThumb(File video, File th) {
+    private interface Frame { Bitmap get() throws Exception; }
+
+    /** Durée de la vidéo ; la miniature est essayée de plusieurs façons, « u » étant la vidéo d'origine si elle est connue. */
+    private long videoThumb(File video, File th, Uri u) {
         MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        long dur = 0;
         try {
-            mmr.setDataSource(video.getAbsolutePath());
-            String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-            Bitmap frame = mmr.getFrameAtTime(400000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-            if (frame != null) { saveThumb(frame, th); frame.recycle(); }
-            return d != null ? Long.parseLong(d) : 0;
-        } catch (Throwable e) {
-            return 0;
+            try {
+                mmr.setDataSource(video.getAbsolutePath());
+                String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                dur = d != null ? Long.parseLong(d) : 0;
+            } catch (Throwable ignored) {}
+            List<Frame> tries = new ArrayList<>();
+            tries.add(() -> mmr.getFrameAtTime(400000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC));
+            if (Build.VERSION.SDK_INT >= 29 && u != null) tries.add(() -> getContext().getContentResolver().loadThumbnail(u, new android.util.Size(720, 720), null));
+            if (Build.VERSION.SDK_INT >= 29) tries.add(() -> android.media.ThumbnailUtils.createVideoThumbnail(video, new android.util.Size(720, 720), null));
+            if (Build.VERSION.SDK_INT >= 27) tries.add(() -> mmr.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 720));
+            if (Build.VERSION.SDK_INT >= 28) tries.add(() -> mmr.getFrameAtIndex(0));
+            for (Frame f : tries) {
+                try {
+                    Bitmap b = f.get();
+                    if (b != null && saveThumb(b, th)) break;
+                } catch (Throwable ignored) {}
+            }
         } finally {
             try { mmr.release(); } catch (Throwable ignored) {}
         }
+        return dur;
+    }
+
+    /** Miniature d'une vidéo déjà importée : la rend si elle est bonne, sinon la refait. */
+    @PluginMethod
+    public void thumb(PluginCall call) {
+        new Thread(() -> {
+            JSObject r = new JSObject();
+            try {
+                File dir = new File(getContext().getFilesDir(), "photos");
+                File video = new File(dir, new File(call.getString("file", "")).getName());
+                String old = call.getString("thumb", "");
+                if (!old.isEmpty() && new File(dir, new File(old).getName()).length() > 0) r.put("thumb", old);
+                else if (video.isFile()) {
+                    String n = video.getName();
+                    int dot = n.lastIndexOf('.');
+                    File th = new File(dir, (dot > 0 ? n.substring(0, dot) : n) + "_p.jpg");
+                    long dur = th.length() > 0 ? 0 : videoThumb(video, th, null);
+                    if (th.length() > 0) r.put("thumb", "photos/" + th.getName());
+                    if (dur > 0) r.put("dur", dur);
+                }
+            } catch (Throwable ignored) {}
+            call.resolve(r);
+        }).start();
     }
 
     private void writeImage(ContentResolver cr, Uri u, File out, File th) throws Exception {

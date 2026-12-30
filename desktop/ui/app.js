@@ -112,7 +112,7 @@ function select(c, move = true) {
   if (move) { const a = Math.max(.012, Math.min(1, g.ang)); flyTo({ lon: g.ctr[0], lat: Math.max(-68, Math.min(68, g.ctr[1])), dist: a < .06 ? 1.05 + a * 3.5 : 1.16 + a * 2.1, ox: 0, oy: 0 }, 2000); }
 }
 let urls = [];
-async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.type === 'video' ? p.thumb || new Blob() : p.blob || p.thumb)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"${l[i].type === 'video' ? ' class="vid"' : ''}><img src="${u}" alt=""></button>`).join(''); shots = l; }
+async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.type === 'video' ? p.thumb || new Blob() : p.blob || p.thumb)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"${l[i].type === 'video' ? ' class="vid"' : ''}>${l[i].type === 'video' && !(l[i].thumb && l[i].thumb.size) ? '' : `<img src="${u}" alt="">`}</button>`).join(''); shots = l; }
 let shots = [];
 $('#panel').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, c = sel;
@@ -299,7 +299,7 @@ function layout() {
 }
 
 /* ---------- profil ---------- */
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const L = link({ state, known: c => !!info(c), photos, count: async () => { counts = await photos.counts(); }, busy: () => !!$('.ov.on') || (/INPUT/.test(document.activeElement.tagName) && !!document.activeElement.value), changed: refresh, status: () => { const e = $('#lk'); if (e) e.innerHTML = linkRow(); } });
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : `à ${new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
 function linkRow() {
