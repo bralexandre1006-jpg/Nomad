@@ -1,5 +1,6 @@
 import { createEarth } from './globe.js';
 import { C, SUBS, CONT, byCode, subMap, info, flag, norm, esc, PRESETS, newId, fr, state, save, day, today, plus, gap, fmt, range, iso, cities, findCities, photos, exportFile, importFile, wx, loadWx, bounds } from './store.js';
+import { link } from './link.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], root = document.documentElement;
 const TEST = location.search.includes('test');
 const ic = p => `<svg viewBox="0 0 24 24">${p}</svg>`, X = ic('<path d="M6 6l12 12M18 6 6 18"/>'), PLUS = ic('<path d="M12 5v14M5 12h14"/>'), CHECK = ic('<path d="m5 12 5 5 9-10"/>'), EXT = ic('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'), PEN = ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), BIN = ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'), LEFT = ic('<path d="m15 5-7 7 7 7"/>'), RIGHT = ic('<path d="m9 5 7 7-7 7"/>');
@@ -100,7 +101,7 @@ function select(c, move = true) {
   if (move) { const a = Math.max(.012, Math.min(1, g.ang)); flyTo({ lon: g.ctr[0], lat: Math.max(-68, Math.min(68, g.ctr[1])), dist: a < .06 ? 1.05 + a * 3.5 : 1.16 + a * 2.1, ox: -.11 / wide(), oy: 0 }, 2000); }
 }
 let urls = [];
-async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.blob)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"><img src="${u}" alt=""></button>`).join(''); shots = l; }
+async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.type === 'video' ? p.thumb || new Blob() : p.blob)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"${l[i].type === 'video' ? ' class="vid"' : ''}><img src="${u}" alt=""></button>`).join(''); shots = l; }
 let shots = [];
 $('#panel').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, c = sel;
@@ -131,10 +132,12 @@ async function addPhotos(c, files) {
   let n = 0; for (const f of files) try { await photos.put({ id: newId(), country: c, date: f.lastModified || Date.now(), blob: await (await fetch(await small(f, 2000))).blob() }); n++; } catch {}
   counts = await photos.counts(); if (sel === c) select(c, false); toast(n ? `${n} ${s(n, 'photo ajoutée', 'photos ajoutées')}` : 'Images illisibles');
 }
-let si = 0;
+let si = 0, vurl = '';
+new MutationObserver(() => { const v = $('#see video'); if (v && !$('#see').classList.contains('on')) v.pause(); }).observe($('#see'), { attributes: true, attributeFilter: ['class'] });
 function seePhoto(i) {
   si = (i + shots.length) % shots.length; const p = shots[si], S = $('#see');
-  S.innerHTML = `<img src="${urls[si]}" alt="">${shots.length > 1 ? `<button class="arr l" data-m="-1">${LEFT}</button><button class="arr r" data-m="1">${RIGHT}</button>` : ''}<div class="acts"><button class="btn no" data-del>Supprimer</button><button class="btn" data-x>Fermer</button></div>`; S.classList.add('on');
+  if (vurl) URL.revokeObjectURL(vurl); vurl = p.type === 'video' ? URL.createObjectURL(p.blob) : '';
+  S.innerHTML = `${vurl ? `<video src="${vurl}" controls autoplay></video>` : `<img src="${urls[si]}" alt="">`}${shots.length > 1 ? `<button class="arr l" data-m="-1">${LEFT}</button><button class="arr r" data-m="1">${RIGHT}</button>` : ''}<div class="acts"><button class="btn no" data-del>Supprimer</button><button class="btn" data-x>Fermer</button></div>`; S.classList.add('on');
   S.onclick = async e => { const b = e.target.closest('button'); if (!b) { if (e.target === S) S.classList.remove('on'); return; } if (b.dataset.m) return seePhoto(si + +b.dataset.m); S.classList.remove('on'); if ('del' in b.dataset) { await photos.del(p.id); counts = await photos.counts(); if (sel) select(sel, false); toast('Photo supprimée', 'Annuler', async () => { await photos.put(p); counts = await photos.counts(); if (sel) select(sel, false); }); } };
 }
 
@@ -285,10 +288,34 @@ function layout() {
 }
 
 /* ---------- profil ---------- */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+const L = link({ state, known: c => !!info(c), photos, count: async () => { counts = await photos.counts(); }, busy: () => !!$('.ov.on') || (/INPUT/.test(document.activeElement.tagName) && !!document.activeElement.value), changed: refresh, status: () => { const e = $('#lk'); if (e) e.innerHTML = linkRow(); } });
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : `à ${new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
+function linkRow() {
+  const w = L.wait ? `, ${L.wait} ${s(L.wait, 'photo')} en attente` : '', t = !L.on ? L.error || 'Tes voyages se mettent à jour tout seuls des deux côtés' : L.error || (L.run && !L.last ? 'Première synchronisation…' : L.last ? `À jour ${ago(L.last)}${w}` : 'Connecté');
+  return L.on ? `<div class="mrow"><i class="dot${L.error ? ' no' : L.run ? ' go' : ''}"></i><span>Relié à mon téléphone<small>${esc(t)}</small></span><button class="btn" data-a="unlink">Déconnecter</button></div>` : `<button class="mrow" data-a="link"><span>Relier à mon téléphone<small>${esc(t)}</small></span>${RIGHT}</button>`;
+}
+async function connect() {
+  if (!L.key) {
+    box.classList.remove('wide'); box.innerHTML = `<h2>Relier à mon téléphone</h2><p class="hp">Il faut une fois la clé Google de Nomad : le fichier JSON téléchargé depuis Google Cloud. Tu peux aussi le glisser dans la fenêtre.</p><div class="dacts"><button type="button" class="btn" data-x>Annuler</button><button class="btn go">Choisir le fichier</button></div>`;
+    box.onclick = e => { if (e.target.closest('[data-x]')) dlgOff(); }; box.onsubmit = e => { e.preventDefault(); $('#f-key').click(); }; return $('#dlg').classList.add('on');
+  }
+  toast('Continue dans ton navigateur'); const r = await L.connect(); toast(r || 'PC relié à ton téléphone');
+}
+async function useKey(text) { dlgOff(); const r = await L.setKey(text); if (r) return toast(r); connect(); }
+$('#f-key').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) useKey(await f.text()); };
+/* des changements arrivent du téléphone : on met à jour la page affichée sans la rejouer */
+function refresh(P, ph) {
+  const ks = Object.keys(P), still = f => { document.body.classList.add('calm'); f(); setTimeout(() => document.body.classList.remove('calm'), 60); };
+  if (ks.length) { paint(); if (GEO.has(state.home)) E.home = GEO.get(state.home).ctr; homeCity = null; if (greet() && state.home) bye(); }
+  if (sel && (ph || ks.some(k => k.split(':')[1] === sel || k[0] === 'v'))) still(() => select(sel, false));
+  if (view === 'trips' && ks.some(k => /^[tdfh]:/.test(k))) { const t = state.trips.find(x => x.id === trip), d = sd; if (!t || P[`t:${trip}`]) openTrips(trip); else { drawDays(t); plan(t); books(t); } if (t && d >= t.from && d <= t.to) { sd = d; drawDays(t); plan(t); } }
+  if (ph || ks.length) still(() => { if (view === 'pass') passport(); if (view === 'cards' && ks.some(k => /^[vc]:/.test(k))) deck(); if (view === 'me') profile(); });
+}
 function profile() {
   const h = state.home, np = Object.values(counts).reduce((a, x) => a + x, 0), tg = (k, t, d) => `<button class="mrow" role="switch" aria-checked="${!!state[k]}" data-tg="${k}"><span>${t}<small>${d}</small></span><i class="tg"></i></button>`;
   $('#me').innerHTML = `<div class="mbox"><h1 class="a">Profil</h1><div class="mgrp a" style="--n:1"><button class="mrow" data-a="home">${h ? `<img src="${flag(h)}" alt="">` : ''}<span>Chez moi<small>${h ? esc(info(h).name) : 'Choisir mon pays'}</small></span>${RIGHT}</button><div class="mrow"><span>Couleur</span><div class="sw">${PRESETS.map(c => `<button data-col="${c}" style="--c:${c}" class="${c.toLowerCase() === state.color.toLowerCase() ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div></div>${tg('autoRotate', 'Rotation du globe', 'Il tourne doucement quand tu n\'y touches pas')}${tg('showWish', 'Afficher mes envies', 'Les pays où tu veux aller, en couleur')}</div>
+    ${window.pc ? `<div class="mgrp a" style="--n:2" id="lk">${linkRow()}</div>` : ''}
     <div class="mgrp a" style="--n:2"><button class="mrow" data-a="import"><span>Importer depuis mon téléphone<small>Sur le téléphone : Profil, Exporter, puis ouvre le fichier ici</small></span>${RIGHT}</button><button class="mrow" data-a="export"><span>Exporter une sauvegarde<small>${list().length} pays, ${state.trips.length} ${s(state.trips.length, 'voyage')}, ${np} ${s(np, 'photo')}</small></span>${RIGHT}</button></div>
     <p class="cr a" style="--n:3">Nomad ${VERSION} pour Windows<br>Météo : Open-Meteo.com. Villes : GeoNames. Cartes : Natural Earth.</p></div>`;
 }
@@ -296,6 +323,7 @@ $('#me').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.col) { state.color = d.col; keep(); paint(); $$('.sw button').forEach(x => x.classList.toggle('on', x === b)); }
   if (d.tg) { state[d.tg] = !state[d.tg]; b.setAttribute('aria-checked', state[d.tg]); keep(); sync(); }
+  if (d.a === 'link') connect(); if (d.a === 'unlink') { await L.off(); toast('PC déconnecté'); }
   if (d.a === 'home') askHome(() => profile()); if (d.a === 'import') $('#f-json').click();
   if (d.a === 'export') { toast('Préparation de la sauvegarde…'); try { await exportFile(); } catch { toast('Échec de l\'export'); } }
 };
@@ -311,12 +339,12 @@ async function load(file) {
 }
 $('#f-json').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) load(f); };
 let dz = 0; addEventListener('dragenter', e => { e.preventDefault(); dz++; if (e.dataTransfer.types.includes('Files')) document.body.classList.add('drop'); }); addEventListener('dragleave', () => { if (--dz <= 0) { dz = 0; document.body.classList.remove('drop'); } }); addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); dz = 0; document.body.classList.remove('drop'); const f = [...e.dataTransfer.files]; if (!f.length) return; if (/\.json$/i.test(f[0].name)) load(f[0]); else if (sel && has(sel)) addPhotos(sel, f.filter(x => x.type.startsWith('image/'))); });
+addEventListener('drop', async e => { e.preventDefault(); dz = 0; document.body.classList.remove('drop'); const f = [...e.dataTransfer.files]; if (!f.length) return; if (/\.json$/i.test(f[0].name)) { const t = f[0].size < 5000 ? await f[0].text() : ''; /"client_id"/.test(t) ? useKey(t) : load(f[0]); } else if (sel && has(sel)) addPhotos(sel, f.filter(x => x.type.startsWith('image/'))); });
 
 /* ---------- premier lancement ---------- */
 function hello() {
-  document.body.classList.add('greet'); $('#hello').innerHTML = `<div><h1 class="a">Bienvenue</h1><p class="a" style="--n:1">Récupère tes voyages du téléphone, ou commence ici.</p><div class="a" style="--n:2"><button class="btn go" data-i>Importer depuis mon téléphone</button><button class="btn" data-n>Commencer</button></div></div>`; $('#hello').classList.add('on');
-  $('#hello').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('i' in b.dataset) $('#f-json').click(); else askHome(() => { bye(); flyTo({ ...STAGE.globe, lon: homeLon() }, 1800); }); };
+  document.body.classList.add('greet'); $('#hello').innerHTML = `<div><h1 class="a">Bienvenue</h1><p class="a" style="--n:1">Récupère tes voyages du téléphone, ou commence ici.</p><div class="a" style="--n:2"><button class="btn go" data-l>Relier à mon téléphone</button><button class="btn" data-i>Importer un fichier</button><button class="btn" data-n>Commencer</button></div></div>`; $('#hello').classList.add('on');
+  $('#hello').onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('l' in b.dataset) connect(); else if ('i' in b.dataset) $('#f-json').click(); else askHome(() => { bye(); flyTo({ ...STAGE.globe, lon: homeLon() }, 1800); }); };
 }
 const bye = () => { document.body.classList.remove('greet'); $('#hello').classList.remove('on'); };
 
@@ -373,4 +401,4 @@ document.fonts.ready.then(() => {
   if (TEST) { document.body.classList.remove('boot'); document.body.classList.add('done'); Object.assign(cam, STAGE.globe, { lon: homeLon() }); if (!state.home) hello(); } else intro();
   let l = performance.now(); const loop = n => { frame(Math.max(0, Math.min(60, n - l))); l = n; requestAnimationFrame(loop); }; requestAnimationFrame(loop); root.dataset.ready = 1;
 });
-photos.counts().then(o => { counts = o; }).catch(() => {});
+photos.counts().then(o => { counts = o; }).catch(() => {}); L.start();

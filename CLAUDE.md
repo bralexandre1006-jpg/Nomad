@@ -74,4 +74,5 @@ Lors de la première session, complète un petit encadré Informations du projet
 - Version : `versionCode` (+1 à chaque livraison) et `versionName` semver dans `android/app/build.gradle`
 - Données locales : `localStorage` clé `nomad.v1` (pays visités, années `years`, villes `cities`, envies `wish`, réglages) ; IndexedDB `nomad` / store `photos` (métadonnées) + fichiers photos dans `Directory.DATA/photos/` (Filesystem)
 - Version PC : `desktop/` (Electron, mêmes données `www/data`, `www/flags`), workflow `.github/workflows/windows.yml` (installateur `Nomad-Setup-X.Y.Z.exe`, Release `pc-vX.Y.Z`), version dans `desktop/package.json` et `VERSION` de `desktop/ui/app.js`, export/import JSON compatible avec le téléphone
+- Synchro téléphone/PC : `www/sync.js` (commun aux deux), un fichier `nomad-sync-<appareil>.json` par appareil dans le dossier caché Drive ; carnet local `nomad.sync` ; côté PC, clé OAuth « Application de bureau » du même projet Google Cloud, fournie par l'utilisateur dans l'app (jamais dans le dépôt)
 - Généré au build (non versionné) : `www/vendor`, `www/flags`, `www/data` (dont `data/cities/XX.json`, GeoNames via all-the-cities) via `npm run build`

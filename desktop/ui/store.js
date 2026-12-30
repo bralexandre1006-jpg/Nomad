@@ -15,7 +15,8 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || 
 export const state = { ...BASE, ...read(KEY) };
 ['visited', 'years', 'cities', 'wish'].forEach(k => { if (!state[k] || typeof state[k] !== 'object') state[k] = {}; });
 if (!Array.isArray(state.trips)) state.trips = [];
-export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; } };
+export const hook = { save: null };
+export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); if (hook.save) hook.save(); return true; } catch { return false; } };
 export const cache = { get: read, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 /* dates « AAAA-MM-JJ » */
@@ -49,8 +50,9 @@ export function findCities(list, raw) {
 /* photos */
 let dbp; const db = () => dbp || (dbp = new Promise((ok, no) => { const r = indexedDB.open('nomad', 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
 const tx = async (mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('photos', mode), r = f(t.objectStore('photos')); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); }); };
+const told = v => { if (hook.save) hook.save(); return v; };
 export const photos = {
-  put: p => tx('readwrite', s => s.put(p)), del: id => tx('readwrite', s => s.delete(id)), keys: () => tx('readonly', s => s.getAllKeys()), get: id => tx('readonly', s => s.get(id)),
+  put: p => tx('readwrite', s => s.put(p)).then(told), del: id => tx('readwrite', s => s.delete(id)).then(told), keys: () => tx('readonly', s => s.getAllKeys()), get: id => tx('readonly', s => s.get(id)), all: () => tx('readonly', s => s.getAll()),
   of: async c => (await tx('readonly', s => s.getAll())).filter(p => p.country === c).sort((a, b) => b.date - a.date),
   counts: async () => { const o = {}; const d = await db(); await new Promise((ok, no) => { const r = d.transaction('photos').objectStore('photos').openCursor(); r.onsuccess = () => { const c = r.result; if (!c) return ok(); o[c.value.country] = (o[c.value.country] || 0) + 1; c.continue(); }; r.onerror = () => no(r.error); }); return o; }
 };
@@ -60,7 +62,7 @@ export const toURL = blob => new Promise((ok, no) => { const r = new FileReader(
 export async function exportFile() {
   const head = JSON.stringify({ app: 'nomad', format: 1, exportedAt: new Date().toISOString(), settings: { color: state.color, theme: state.theme, autoRotate: state.autoRotate }, home: state.home, visited: state.visited, years: state.years, cities: state.cities, wish: state.wish, trips: state.trips });
   const parts = [head.slice(0, -1) + ',"photos":[']; let n = 0;
-  for (const id of await photos.keys()) { const p = await photos.get(id); if (p) parts.push((n++ ? ',' : '') + JSON.stringify({ id: p.id, country: p.country, date: p.date, image: await toURL(p.blob) })); }
+  for (const id of await photos.keys()) { const p = await photos.get(id); if (p && p.type !== 'video') parts.push((n++ ? ',' : '') + JSON.stringify({ id: p.id, country: p.country, date: p.date, image: await toURL(p.blob) })); }
   parts.push(']}');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' })); a.download = `nomad-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }

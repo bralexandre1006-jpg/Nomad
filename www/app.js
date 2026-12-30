@@ -23,7 +23,8 @@
       ['ES-CN', 'ES-IB', 'PT-20'].forEach(k => { delete s.visited[k]; delete s.years[k]; delete s.cities[k]; });
       return s; } catch { return d; }
   })();
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  let onSave = null;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} if (onSave) onSave(); };
   const isVisited = c => !!state.visited[c];
   const visitedList = () => Object.keys(state.visited).filter(c => byCode.has(c));
   const visitedCount = () => visitedList().length;
@@ -2954,8 +2955,11 @@
     $('#drive-backup').hidden = !d.on;
     $('#drive-auto-row').hidden = !d.on;
     $('#drive-auto').checked = d.auto;
-    $('#drive-mobile-row').hidden = !d.on || !d.auto;
+    $('#drive-mobile-row').hidden = !d.on;
     $('#drive-mobile').checked = !!d.mobile;
+    $('#drive-pc-row').hidden = !d.on;
+    $('#drive-pc').checked = d.pc !== false;
+    $('#drive-pc-sub').textContent = d.pc === false ? 'Désactivé' : pcSync.error || (d.pcLast ? `À jour ${ago(d.pcLast)}` : 'Connecte le même compte Google dans Nomad PC');
   }
   async function backupPayload() {
     const photos = [];
@@ -3087,7 +3091,64 @@
       await ask(String(e && e.message || e).replace('NEED_SIGNIN', 'Connecte-toi à Google.'), 'OK', true);
     }
   };
+  /* synchro avec le PC, par le même dossier Drive */
+  const pcSync = (() => {
+    const K = 'nomad.sync', o = { error: '' };
+    let run = null, again = false, wait = 0, tries = 0, timer = 0, mute = false;
+    const ok = () => driveOK() && state.drive.on && state.drive.pc !== false;
+    const ad = {
+      state, known,
+      load: () => { try { return JSON.parse(localStorage.getItem(K)); } catch { return null; } },
+      store: m => localStorage.setItem(K, JSON.stringify(m)),
+      save: () => { mute = true; try { save(); } finally { mute = false; } },
+      busy: () => !!driveJob || /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' || trips.busy(),
+      mobile: () => !!state.drive.mobile,
+      drive: {
+        list: interactive => DB.syncList({ interactive }),
+        read: async id => (await DB.syncRead({ id })).data,
+        write: (name, id, data) => DB.syncWrite({ name, id, data })
+      },
+      photos: {
+        all: async () => (await PhotoDB.all()).filter(p => p.file),
+        put: p => PhotoDB.add(p),
+        del: async id => { const p = await PhotoDB.get(id); if (p) await deletePhoto(p); },
+        send: async (p, names) => { for (const name of names) await DB.syncPut({ name }); },
+        fetch: async (p, id) => {
+          for (const f of [p.file, p.thumbFile]) if (f && id(f)) await DB.syncGet({ id: id(f), name: f.split('/').pop() });
+          await PhotoDB.add(p); return true;
+        }
+      },
+      changed: (P, ph) => {
+        const ks = Object.keys(P);
+        if (ks.length) {
+          applyTheme(); renderCounters(); renderSettings();
+          new Set(ks.filter(k => /^[vwc]:/.test(k)).map(k => k.split(':')[1])).forEach(updateVisitedUI);
+          trips.refresh(P);
+          if (sheet.open) renderCities();
+        }
+        if (ph) { PhotoDB.counts().then(c => { photoCounts = c; renderPhotoCounts(); }).catch(() => {}); if (sheet.open) loadAlbum(); }
+      }
+    };
+    o.now = async interactive => {
+      if (!ok() || document.hidden) return;
+      if (run) { again = true; return run; }
+      clearTimeout(timer);
+      run = NomadSync.run(ad, { interactive }).then(r => { o.error = ''; if (r.later) again = true; else { state.drive.pcLast = Date.now(); wait = r.wait; tries = r.got || !wait ? 0 : tries + 1; } }, e => {
+        const m = String(e && e.message || e);
+        o.error = /NEED_SIGNIN/.test(m) ? 'Reconnecte-toi à Google : touche « Sauvegarder maintenant »' : /BUSY/.test(m) ? '' : 'En attente de connexion';
+      });
+      await run; run = null; ad.save(); renderDrive();
+      o.plan(again ? 4000 : wait && tries < 12 ? 6000 : 30000); again = false;
+    };
+    o.plan = ms => { clearTimeout(timer); timer = setTimeout(o.now, ms); };
+    onSave = () => { if (!mute && ok()) run ? (again = true) : o.plan(2500); };
+    ['add', 'remove'].forEach(k => { const f = PhotoDB[k]; PhotoDB[k] = async x => { const r = await f(x); onSave(); return r; }; });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) o.plan(600); });
+    $('#drive-pc').addEventListener('change', e => { state.drive.pc = e.target.checked; o.error = ''; save(); renderDrive(); });
+    return o;
+  })();
   renderDrive();
+  pcSync.plan(3500);
   if (driveOK() && state.drive.on && state.drive.auto && Date.now() - (state.drive.last || 0) > 20 * 3600e3) {
     setTimeout(() => driveBackup(true), 8000);
   }
@@ -3570,7 +3631,16 @@
           st: arr(t.st).map(x => ({ n: S(x.n), i: S(x.i), u: /^https?:\/\//i.test(x.u) ? S(x.u, 2000) : '', ...(/^data:image\/jpeg;base64,[\w+/=]+$/.test(x.p) ? { p: x.p } : {}) })), ...(t.done ? { done: 1 } : {}) });
       });
     }
-    return { render: () => { if (!cur) render(); }, back: () => close(), wback, merge };
+    /* des changements arrivent du PC pendant que la page est affichée */
+    function refresh(P) {
+      if (!cur) { if (current === 'trips') render(); return; }
+      const t = cur, ks = Object.keys(P);
+      if (!state.trips.includes(t)) return close();
+      if (!ks.some(k => k.split(':')[1] === t.id)) return;
+      if (P[`t:${t.id}`]) { const y = q('.vd-sc').scrollTop; open(t.id); q('.vd-sc').scrollTop = y; return; }
+      days(); acts(); flights(); stays();
+    }
+    return { render: () => { if (!cur) render(); }, back: () => close(), wback, merge, refresh, busy: () => W.classList.contains('show') };
   })();
 
   /* ---------- Bouton retour Android ---------- */

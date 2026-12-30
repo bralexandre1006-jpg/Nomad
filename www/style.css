@@ -810,7 +810,8 @@ button, a, input { touch-action: manipulation; }
 /* ---------- Sauvegarde Drive ---------- */
 .drive-status span { display: flex; flex-direction: column; gap: 2px; }
 .drive-status b { font-weight: 600; }
-.drive-status small { color: var(--muted); font-size: 13px; line-height: 1.35; }
+#drive-pc-row small { display: block; margin-top: 2px; }
+.drive-status small, #drive-pc-row small { color: var(--muted); font-size: 13px; line-height: 1.35; }
 
 /* ---------- Choix de couleur ---------- */
 .crow2 { width: 100%; }

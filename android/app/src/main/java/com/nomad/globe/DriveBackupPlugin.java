@@ -7,6 +7,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -195,6 +196,110 @@ public class DriveBackupPlugin extends Plugin {
         authorize(call, true, () -> {
             BackupService.start(getContext(), "Restauration Nomad", () -> cancelled = true);
             new Thread(() -> doRestore(call)).start();
+        });
+    }
+
+    /* ---- synchro avec le PC : silencieuse, sans notification ---- */
+    private interface Job { void run() throws Exception; }
+
+    private void sync(PluginCall call, Job job) {
+        new Thread(() -> {
+            try { job.run(); } catch (Throwable e) { call.reject(String.valueOf(e.getMessage())); }
+        }).start();
+    }
+
+    private static String photoName(String n) throws Exception {
+        if (n == null || !n.matches("[\\w-][\\w.-]*")) throw new Exception("nom refusé");
+        return n;
+    }
+
+    private void listFiles(PluginCall call) {
+        sync(call, () -> {
+            JSArray files = new JSArray();
+            String page = "";
+            do {
+                HttpURLConnection c = open("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,md5Checksum,modifiedTime)"
+                    + (page.isEmpty() ? "" : "&pageToken=" + URLEncoder.encode(page, "UTF-8")), "GET");
+                check(c);
+                JSONObject r;
+                try (InputStream in = c.getInputStream()) { r = new JSONObject(readAll(in)); }
+                JSONArray fs = r.optJSONArray("files");
+                for (int i = 0; fs != null && i < fs.length(); i++) {
+                    JSONObject f = fs.getJSONObject(i);
+                    JSObject o = new JSObject();
+                    o.put("id", f.getString("id"));
+                    o.put("name", f.getString("name"));
+                    o.put("v", f.optString("md5Checksum", f.optString("modifiedTime")));
+                    files.put(o);
+                }
+                page = r.optString("nextPageToken", "");
+            } while (!page.isEmpty());
+            ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            JSObject r = new JSObject();
+            r.put("files", files);
+            r.put("metered", cm == null || cm.isActiveNetworkMetered());
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void syncList(PluginCall call) {
+        if (Boolean.TRUE.equals(call.getBoolean("interactive", false))) { authorize(call, true, () -> listFiles(call)); return; }
+        AuthorizationRequest req = AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(SCOPE))).build();
+        Identity.getAuthorizationClient(getContext()).authorize(req)
+            .addOnSuccessListener(ar -> {
+                if (ar.hasResolution() || ar.getAccessToken() == null) { call.reject("NEED_SIGNIN"); return; }
+                token = ar.getAccessToken();
+                listFiles(call);
+            })
+            .addOnFailureListener(e -> call.reject("Google : " + e.getMessage()));
+    }
+
+    @PluginMethod
+    public void syncRead(PluginCall call) {
+        sync(call, () -> {
+            JSObject r = new JSObject();
+            r.put("data", new String(downloadBytes(call.getString("id", "")), StandardCharsets.UTF_8));
+            call.resolve(r);
+        });
+    }
+
+    @PluginMethod
+    public void syncWrite(PluginCall call) {
+        sync(call, () -> {
+            String id = call.getString("id", ""), name = photoName(call.getString("name"));
+            byte[] json = call.getString("data", "").getBytes(StandardCharsets.UTF_8);
+            if (!id.isEmpty()) updateMedia(id, json);
+            else {
+                File tmp = new File(getContext().getCacheDir(), name);
+                try (OutputStream os = new FileOutputStream(tmp)) { os.write(json); }
+                try { if (!busy.get()) cancelled = false; upload(tmp, name, "application/json"); } finally { tmp.delete(); }
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void syncGet(PluginCall call) {
+        sync(call, () -> {
+            File dir = new File(getContext().getFilesDir(), "photos"), out = new File(dir, photoName(call.getString("name")));
+            if (!dir.exists()) dir.mkdirs();
+            if (!out.exists()) download(call.getString("id", ""), out);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void syncPut(PluginCall call) {
+        sync(call, () -> {
+            if (!busy.compareAndSet(false, true)) throw new Exception("BUSY");
+            try {
+                cancelled = false;
+                String name = photoName(call.getString("name"));
+                File f = new File(new File(getContext().getFilesDir(), "photos"), name);
+                if (f.exists()) upload(f, name, mimeOf(name));
+            } finally { busy.set(false); }
+            call.resolve();
         });
     }
 

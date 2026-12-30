@@ -2,9 +2,10 @@ const { app, BrowserWindow, ipcMain, net, protocol, screen, shell } = require('e
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
 
 const UI = path.join(__dirname, 'ui'), WWW = app.isPackaged ? path.join(process.resourcesPath, 'www') : path.join(__dirname, '..', 'www');
-const SHARED = /^\/(data|flags|fonts|img|vendor)\//;
-const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: https://api.open-meteo.com https://archive-api.open-meteo.com; object-src 'none'; base-uri 'none'; form-action 'none'";
+const SHARED = /^\/((data|flags|fonts|img|vendor)\/|sync\.js$)/;
+const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob: https://api.open-meteo.com https://archive-api.open-meteo.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+const drive = require('./drive');
 let win = null;
 
 app.commandLine.appendSwitch('lang', 'fr');
@@ -64,6 +65,9 @@ async function get(url, limit) {
 }
 ipcMain.handle('page', async (e, url) => { try { return (await get(String(url), 6e6)).b.toString('utf8'); } catch { return ''; } });
 ipcMain.handle('image', async (e, url) => { try { const { b, type } = await get(String(url), 15e6); return /^image\/(jpeg|png|webp|avif)$/.test(type) ? `data:${type};base64,${b.toString('base64')}` : ''; } catch { return ''; } });
+
+/* l'erreur voyage dans la réponse pour garder un message propre */
+ipcMain.handle('drive', async (e, f, ...a) => { try { if (!Object.hasOwn(drive, f)) throw new Error('inconnu'); const v = await drive[f](...a); if (f === 'connect' && win) win.focus(); return { v }; } catch (x) { return { e: /net::|abort|timeout/i.test(x.message + x.name) ? 'HORS_LIGNE' : x.message }; } });
 
 app.whenReady().then(() => { protocol.handle('nomad', serve); open(); });
 app.on('window-all-closed', () => app.quit());

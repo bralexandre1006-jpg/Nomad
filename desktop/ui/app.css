@@ -99,3 +99,8 @@ body[data-v=me] #shade { opacity: 1; background: linear-gradient(270deg, rgba(0,
 .wx, .bk, .nx { scrollbar-width: none; } .wx::-webkit-scrollbar, .bk::-webkit-scrollbar, .nx::-webkit-scrollbar { display: none; }
 .nx .new { position: sticky; right: 0; box-shadow: -14px 0 24px rgba(0,0,0,.35); } #nav button, .brand, .win button, .cd { border-radius: 14px; }
 .pf::after { bottom: -2px; } .pf { overflow: hidden; }
+
+.vid { position: relative; } .vid::after { content: ''; position: absolute; left: 50%; top: 50%; border: solid transparent; border-width: 11px 0 11px 18px; border-left-color: #fff; transform: translate(-40%, -50%); filter: drop-shadow(0 1px 5px rgba(0,0,0,.6)); }
+#see > video { max-width: 80vw; max-height: 82vh; border-radius: 18px; outline: none; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--acc); flex: none; margin: 0 4px 0 2px; } .mrow .btn { height: 40px; padding: 0 18px; font-size: 15px; margin-left: auto; } .dot.no { background: #E8704F; } .dot.go { animation: dot 1s ease-in-out infinite alternate; } @keyframes dot { to { opacity: .25; } }
+.hp { color: var(--mut, #9a9aa2); line-height: 1.5; margin: -6px 0 22px; } .calm .a { animation: none !important; }
