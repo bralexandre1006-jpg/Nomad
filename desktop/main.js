@@ -3,7 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = 
 
 const UI = path.join(__dirname, 'ui'), WWW = app.isPackaged ? path.join(process.resourcesPath, 'www') : path.join(__dirname, '..', 'www');
 const SHARED = /^\/((data|flags|fonts|img|vendor)\/|sync\.js$)/;
-const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob: https://api.open-meteo.com https://archive-api.open-meteo.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://commons.wikimedia.org; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob: https://api.open-meteo.com https://archive-api.open-meteo.com https://commons.wikimedia.org; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 const drive = require('./drive'), widget = require('./widget');
 let win = null;

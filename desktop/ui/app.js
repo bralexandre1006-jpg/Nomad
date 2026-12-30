@@ -1,6 +1,7 @@
 import { createEarth } from './globe.js';
 import { C, SUBS, CONT, byCode, subMap, info, flag, norm, esc, PRESETS, newId, fr, state, save, day, today, plus, gap, fmt, range, iso, cities, findCities, photos, exportFile, importFile, wx, loadWx, bounds } from './store.js';
 import { link } from './link.js';
+import { places as spots, seeSpot } from './places.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], root = document.documentElement;
 const TEST = location.search.includes('test');
 const ic = p => `<svg viewBox="0 0 24 24">${p}</svg>`, X = ic('<path d="M6 6l12 12M18 6 6 18"/>'), PLUS = ic('<path d="M12 5v14M5 12h14"/>'), CHECK = ic('<path d="m5 12 5 5 9-10"/>'), EXT = ic('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'), PEN = ic('<path d="M4 20h4L19 9l-4-4L4 16z"/>'), BIN = ic('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'), LEFT = ic('<path d="m15 5-7 7 7 7"/>'), RIGHT = ic('<path d="m9 5 7 7-7 7"/>');
@@ -105,10 +106,10 @@ function select(c, move = true) {
     <div class="pscroll">${on ? `<button class="pdate a" style="--n:1" data-year>${y ? `Visité en ${y}` : 'Ajouter une année'}${PEN}</button>` : `<span class="pdate a" style="--n:1">${state.wish[c] ? 'Dans tes envies' : 'Pas encore visité'}</span>`}
       <div class="pn a" style="--n:2"><div><b>${c === state.home ? 'Ici' : state.home ? D.toLocaleString('fr-FR') : '–'}</b><span>${c === state.home ? 'chez toi' : 'km de chez toi'}</span></div><div><b>${ci.length}</b><span>${s(ci.length, 'ville')}</span></div><div><b>${np}</b><span>${s(np, 'photo')}</span></div></div>
       ${on || ci.length ? `<div class="a" style="--n:3">${ci.map((x, i) => `<div class="cy"><i></i>${esc(fr(x.n))}<button data-rc="${i}" aria-label="Retirer">${X}</button></div>`).join('')}</div>` : ''}
-      ${on ? `<h3 class="a" style="--n:4">Photos<button class="plus" data-ph aria-label="Ajouter des photos">${PLUS}</button></h3><div class="ph"></div>` : ''}
+      ${on ? `<h3 class="a" style="--n:4">Photos<button class="plus" data-ph aria-label="Ajouter des photos">${PLUS}</button></h3><div class="ph"></div>` : '<div class="wk"></div>'}
       ${isl.length ? `<h3 class="a" style="--n:5">Îles et territoires</h3><div class="isl a" style="--n:5">${isl.map(x => `<button data-go="${x.c}"><img src="${flag(x.c)}" alt="">${esc(x.name)}${has(x.c) ? CHECK : ''}</button>`).join('')}</div>` : ''}</div>
     <div class="pact">${on ? `<button class="btn go" data-off>${CHECK}Visité</button><button class="btn" data-city>Ajouter une ville</button>` : `<button class="btn go" data-on>Marquer visité</button><button class="btn" data-wish>${state.wish[c] ? 'Retirer l\'envie' : 'J\'ai envie'}</button>`}</div>`;
-  P.classList.add('on'); document.body.classList.add('open'); pins(c); E.select(c); if (on && np) thumbs(c);
+  P.classList.add('on'); document.body.classList.add('open'); pins(c); E.select(c); if (on && np) thumbs(c); if (!on) spots(c, () => sel === c);
   if (move) { const a = Math.max(.012, Math.min(1, g.ang)); flyTo({ lon: g.ctr[0], lat: Math.max(-68, Math.min(68, g.ctr[1])), dist: a < .06 ? 1.05 + a * 3.5 : 1.16 + a * 2.1, ox: 0, oy: 0 }, 2000); }
 }
 let urls = [];
@@ -127,6 +128,7 @@ $('#panel').onclick = e => {
   if ('rc' in d) { state.cities[c].splice(+d.rc, 1); if (!state.cities[c].length) delete state.cities[c]; keep(); return select(c, false); }
   if ('ph' in d) { imgTo = files => addPhotos(c, files); $('#f-img').multiple = true; return $('#f-img').click(); }
   if ('see' in d) seePhoto(+d.see);
+  if ('spot' in d) seeSpot(+d.spot, [LEFT, RIGHT]);
 };
 function yearGrid(c) { const now = new Date().getFullYear(), y = yr(c); $('.pscroll').innerHTML = `<span class="pdate">C'était en quelle année ?</span><div class="yg"><button class="w" data-y="0">Sans date</button>${d3.range(now, 1949, -1).map(v => `<button data-y="${v}" class="${v === y ? 'on' : ''}">${v}</button>`).join('')}</div>`; const o = $('.yg .on'); if (o) o.scrollIntoView({ block: 'center' }); }
 function closePanel(quiet) { if (!sel) return; sel = null; $('#panel').classList.remove('on'); document.body.classList.remove('open'); E.select(null); if (!quiet) { auto = true; flyTo({ ...STAGE.globe }, 1500); } }
