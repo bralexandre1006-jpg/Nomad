@@ -9,6 +9,15 @@ const launch = async () => { const app = await _electron.launch({ executablePath
   await p.setInputFiles('#f-json', path.join(dir, 's.json')); await p.waitForFunction(() => document.querySelector('#cn').textContent === '3'); await p.waitForTimeout(2500); await p.screenshot({ path: path.join(out, 'globe.png') });
   await p.keyboard.press('Control+k'); await p.keyboard.type('ital'); await p.keyboard.press('Enter'); await p.waitForSelector('#panel.on'); assert.equal(await p.textContent('#panel h2'), 'Italie'); await p.waitForTimeout(2500); await p.screenshot({ path: path.join(out, 'pays.png') });
   for (const v of ['trips', 'pass', 'cards', 'me']) { await p.click(`[data-v=${v}]`); await p.waitForTimeout(2300); await p.screenshot({ path: path.join(out, v + '.png') }); }
+  const next = app.waitForEvent('window'); await p.click('[data-a=widget]'); const w = await next; w.on('pageerror', e => errors.push(e.message)); await w.waitForSelector('body.on'); await w.waitForTimeout(2500); await w.screenshot({ path: path.join(out, 'widget.png'), omitBackground: true });
+  assert.equal(await w.textContent('#cap b'), '3', 'widget à jour'); const seen = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(x => [x.getTitle(), x.isVisible(), x.isMinimized()]));
+  if (process.platform === 'win32') {
+    assert.equal((await p.evaluate(() => pc.widget('state'))).pinned, true, 'widget attaché au bureau');
+    const ps = c => { try { require('node:child_process').execFileSync('powershell', ['-NoProfile', '-Command', c], { timeout: 30000 }); } catch (e) { console.log('bureau non vérifié :', e.message.split('\n')[0]); } };
+    const shot = f => ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(out, f)}')`);
+    shot('ecran.png'); ps('(New-Object -ComObject Shell.Application).ToggleDesktop()'); await w.waitForTimeout(2500); shot('bureau.png'); console.log('après Win+D', JSON.stringify(await seen()));
+  }
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Nomad').close()); await w.waitForTimeout(500); assert.deepEqual((await seen()).map(x => x[1]).sort(), [false, true], 'le widget reste quand on ferme Nomad');
   await app.close(); [app, p] = await launch(); assert.equal(await p.textContent('#cn'), '3', 'données gardées après fermeture'); await app.close();
   assert.deepEqual(errors, []); console.log('Essai réussi');
 })().catch(e => { console.error(e); process.exit(1); });

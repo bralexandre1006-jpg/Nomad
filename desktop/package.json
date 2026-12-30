@@ -1,6 +1,6 @@
 {
   "name": "nomad-pc",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "description": "Nomad pour Windows",
   "author": "Nomad",
@@ -8,6 +8,9 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "koffi": "3.6.0"
   },
   "devDependencies": {
     "electron": "38.8.6",
@@ -17,10 +20,11 @@
   "build": {
     "appId": "com.nomad.desktop",
     "productName": "Nomad",
-    "files": ["main.js", "drive.js", "preload.js", "ui/**/*"],
+    "files": ["main.js", "drive.js", "widget.js", "preload.js", "ui/**/*"],
     "extraResources": [
       { "from": "../www", "to": "www", "filter": ["sync.js", "data/**/*", "flags/**/*", "fonts/**/*", "img/**/*", "vendor/d3.min.js", "vendor/topojson-client.min.js"] }
     ],
+    "npmRebuild": false,
     "electronLanguages": ["fr", "en-US"],
     "win": { "target": "nsis", "icon": "build/icon.ico" },
     "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": "always", "artifactName": "Nomad-Setup-${version}.exe" },

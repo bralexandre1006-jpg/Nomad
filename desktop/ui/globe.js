@@ -21,7 +21,7 @@ function build(topo) {
   return { all, by, lines };
 }
 
-export function createEarth(canvas) {
+export function createEarth(canvas, bare) {
   const ctx = canvas.getContext('2d'), proj = d3.geoOrthographic().clipAngle(90), path = d3.geoPath(proj, ctx), grat = d3.geoGraticule().step([20, 20])();
   const LOD = [window.NOMAD_WORLD110, window.NOMAD_WORLDMID, window.NOMAD_WORLD].map(build), geo = new Map(), val = new Map(), K = Math.tan(16 * Math.PI / 180);
   LOD[2].by.forEach((l, c) => { const big = l.map(o => [d3.geoArea(o.g), o]).sort((a, b) => b[0] - a[0]); geo.set(c, { c, main: big[0][1].g, ctr: big[0][1].c, ang: Math.sqrt(big[0][0]), area: d3.sum(big, b => b[0]) }); });
@@ -57,9 +57,9 @@ export function createEarth(canvas) {
       lod = R > 1100 ? 2 : R > 520 ? 1 : 0; const G = LOD[lod];
       proj.translate([X, Y]).scale(R).rotate([-c.lon, -c.lat, 0]).precision(.6);
       const mid = [Math.max(0, Math.min(W, X)), Math.max(0, Math.min(H, Y))], vc = [c.lon, c.lat], far = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(p => Math.hypot(p[0] - X, p[1] - Y))), va = Math.asin(Math.min(1, far / R)) + .03, seen = o => { const a = o.r + va; return a >= Math.PI || o.v[0] * m[5] + o.v[1] * m[6] + o.v[2] * m[7] > Math.cos(a); }; aim(c);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = api.alpha;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; if (bare) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } ctx.globalAlpha = api.alpha;
       const disc = (f, r = R) => { ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fillStyle = f; ctx.fill(); }, rad = (x, y, r0, r1, ...st) => { const g = ctx.createRadialGradient(x, y, r0, X, Y, r1); st.forEach(([o, q]) => g.addColorStop(o, q)); return g; };
-      halo();
+      if (!bare) halo();
       disc(rad(X - R * .35, Y - R * .4, R * .1, R, [0, COL.sea2], [1, COL.sea]));
       ctx.beginPath(); path(grat); ctx.strokeStyle = COL.grat; ctx.lineWidth = .8; ctx.stroke();
       const rv = api.reveal; put(G.all, seen); ctx.fillStyle = rv < 1 ? d3.interpolateRgb(COL.light, COL.land)(Math.min(1, rv * 1.2)) : COL.land; ctx.fill();
@@ -80,7 +80,7 @@ export function createEarth(canvas) {
   /* lumière : elle vient d'en haut à gauche et s'éteint sans bord visible ; le léger bruit évite les paliers dans le noir */
   const soft = (x, y, r0, r1, a, pow) => { const g = ctx.createRadialGradient(x, y, r0, x, y, r1); for (let i = 0; i <= 24; i++) { const t = i / 24; g.addColorStop(t, `rgba(226,232,240,${(a * Math.pow(1 - t, pow)).toFixed(5)})`); } return g; };
   /* halo peint une fois puis étiré : le redessiner à chaque image coûterait cher */
-  const glow = (() => { const n = 900, c = document.createElement('canvas'), x = c.getContext('2d'), r = n / 4.8, m = n / 2; c.width = c.height = n; const put = f => { x.fillStyle = f; x.fillRect(0, 0, n, n); }; put(soft(m - r * .1, m - r * .12, r * .86, r * 2.25, .2, 3.4)); put(soft(m - r * .52, m - r * .6, 0, r * 1.6, .13, 2.2)); const d = x.getImageData(0, 0, n, n), a = d.data; for (let i = 3; i < a.length; i += 4) if (a[i]) a[i] = Math.max(0, a[i] + (Math.random() - .5) * 2.4); x.putImageData(d, 0, 0); return c; })();
+  const glow = bare ? null : (() => { const n = 900, c = document.createElement('canvas'), x = c.getContext('2d'), r = n / 4.8, m = n / 2; c.width = c.height = n; const put = f => { x.fillStyle = f; x.fillRect(0, 0, n, n); }; put(soft(m - r * .1, m - r * .12, r * .86, r * 2.25, .2, 3.4)); put(soft(m - r * .52, m - r * .6, 0, r * 1.6, .13, 2.2)); const d = x.getImageData(0, 0, n, n), a = d.data; for (let i = 3; i < a.length; i += 4) if (a[i]) a[i] = Math.max(0, a[i] + (Math.random() - .5) * 2.4); x.putImageData(d, 0, 0); return c; })();
   function halo() { ctx.drawImage(glow, X - R * 2.4, Y - R * 2.4, R * 4.8, R * 4.8); }
   function rim() {
     ctx.save(); ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.clip();

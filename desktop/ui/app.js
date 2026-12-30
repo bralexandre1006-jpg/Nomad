@@ -299,7 +299,8 @@ function layout() {
 }
 
 /* ---------- profil ---------- */
-const VERSION = '1.2.1';
+const VERSION = '1.3.0';
+let wid = false; if (window.pc) { const f = () => pc.widget('state').then(r => { wid = r.on; const b = $('[data-a=widget]'); if (b) b.setAttribute('aria-checked', wid); }); f(); pc.onWidget(f); }
 const L = link({ state, known: c => !!info(c), photos, count: async () => { counts = await photos.counts(); }, busy: () => !!$('.ov.on') || (/INPUT/.test(document.activeElement.tagName) && !!document.activeElement.value), changed: refresh, status: () => { const e = $('#lk'); if (e) e.innerHTML = linkRow(); } });
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : `à ${new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
 function linkRow() {
@@ -326,7 +327,7 @@ function refresh(P, ph) {
 function profile() {
   const h = state.home, np = Object.values(counts).reduce((a, x) => a + x, 0), tg = (k, t, d) => `<button class="mrow" role="switch" aria-checked="${!!state[k]}" data-tg="${k}"><span>${t}<small>${d}</small></span><i class="tg"></i></button>`;
   $('#me').innerHTML = `<div class="mbox"><h1 class="a">Profil</h1><div class="mgrp a" style="--n:1"><button class="mrow" data-a="home">${h ? `<img src="${flag(h)}" alt="">` : ''}<span>Chez moi<small>${h ? esc(info(h).name) : 'Choisir mon pays'}</small></span>${RIGHT}</button><div class="mrow"><span>Couleur</span><div class="sw">${PRESETS.map(c => `<button data-col="${c}" style="--c:${c}" class="${c.toLowerCase() === state.color.toLowerCase() ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div></div>${tg('autoRotate', 'Rotation du globe', 'Il tourne doucement quand tu n\'y touches pas')}${tg('showWish', 'Afficher mes envies', 'Les pays où tu veux aller, en couleur')}</div>
-    ${window.pc ? `<div class="mgrp a" style="--n:2" id="lk">${linkRow()}</div>` : ''}
+    ${window.pc ? `<div class="mgrp a" style="--n:2" id="lk">${linkRow()}</div><div class="mgrp a" style="--n:2"><button class="mrow" role="switch" aria-checked="${wid}" data-a="widget"><span>Widget sur le bureau<small>La Terre qui tourne, posée sur ton fond d'écran</small></span><i class="tg"></i></button></div>` : ''}
     <div class="mgrp a" style="--n:2"><button class="mrow" data-a="import"><span>Importer depuis mon téléphone<small>Sur le téléphone : Profil, Exporter, puis ouvre le fichier ici</small></span>${RIGHT}</button><button class="mrow" data-a="export"><span>Exporter une sauvegarde<small>${list().length} pays, ${state.trips.length} ${s(state.trips.length, 'voyage')}, ${np} ${s(np, 'photo')}</small></span>${RIGHT}</button></div>
     <p class="cr a" style="--n:3">Nomad ${VERSION} pour Windows<br>Météo : Open-Meteo.com. Villes : GeoNames. Cartes : Natural Earth.</p></div>`;
 }
@@ -334,6 +335,7 @@ $('#me').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.col) { state.color = d.col; keep(); paint(); $$('.sw button').forEach(x => x.classList.toggle('on', x === b)); }
   if (d.tg) { state[d.tg] = !state[d.tg]; b.setAttribute('aria-checked', state[d.tg]); keep(); sync(); }
+  if (d.a === 'widget') { wid = (await pc.widget('set', 'on', !wid)).on; b.setAttribute('aria-checked', wid); if (wid) toast('Clic droit sur la Terre pour régler le widget'); }
   if (d.a === 'link') connect(); if (d.a === 'unlink') { await L.off(); toast('PC déconnecté'); }
   if (d.a === 'home') askHome(() => profile()); if (d.a === 'import') $('#f-json').click();
   if (d.a === 'export') { toast('Préparation de la sauvegarde…'); try { await exportFile(); } catch { toast('Échec de l\'export'); } }

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Nomad, widget</title><link rel="stylesheet" href="widget.css"></head>
+<body>
+<div id="shadow"></div><canvas id="g"></canvas>
+<div id="cap"><b></b><span></span><button data-a="open" aria-label="Ouvrir Nomad"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button></div>
+<div id="tip"></div>
+<div id="menu"><button data-a="open">Ouvrir Nomad</button><div class="t">Taille</div><div class="seg"><button data-s="s">Petit</button><button data-s="m">Moyen</button><button data-s="l">Grand</button></div><button data-k="top" role="switch">Toujours visible<i></i></button><button data-k="lock" role="switch">Verrouiller la place<i></i></button><button data-k="boot" role="switch">Lancer avec Windows<i></i></button><button data-a="hide">Masquer le widget</button></div>
+<script src="/vendor/d3.min.js"></script><script src="/vendor/topojson-client.min.js"></script><script src="/data/countries.js"></script><script src="/data/continents.js"></script><script src="/data/world.js"></script>
+<script type="module" src="widget.js"></script>
+</body>
+</html>
