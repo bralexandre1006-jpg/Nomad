@@ -903,7 +903,7 @@
     ppGlobe.dirty = true;
   }
 
-  // globe du passeport : tourne seul, se fait glisser au doigt, touche = ouvrir la carte
+  // globe du passeport : ne tourne qu'au doigt, touche = ouvrir la carte
   const ppGlobe = (() => {
     const cv = $('#pp-globe'), ctx = cv.getContext('2d');
     const g = { dirty: true, start };
@@ -953,7 +953,7 @@
       if (last && t - last < 30 && !drag) return;
       const dt = last ? Math.min(60, t - last) : 16; last = t;
       if (ppBusy() || (t < quiet && !g.dirty && !drag)) return;
-      if (!drag) { vel *= Math.pow(0.95, dt / 16); const v = vel - (calm.matches ? 0 : 0.011); if (Math.abs(v) > 0.001) { lon += v * dt; g.dirty = true; } }
+      if (!drag) { vel *= Math.pow(0.95, dt / 16); if (Math.abs(vel) > 0.001) { lon += vel * dt; g.dirty = true; } }
       if (g.dirty) { g.dirty = false; draw(); }
     }
     cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, x0: e.clientX, t: e.timeStamp }; vel = 0; cv.setPointerCapture(e.pointerId); });
@@ -1054,8 +1054,7 @@
       return;
     }
     const one = ev.map(e => `<span class="tl-s"><img src="${flagSrc(e.c)}" alt=""><b>${e.y}</b></span>`).join('');
-    const loop = ev.length > 5;
-    el.innerHTML = `<span class="tl-t${loop ? ' loop' : ''}" style="--d:${ev.length * 2.4}s">${one}${loop ? one : ''}</span>`;
+    el.innerHTML = `<span class="tl-t${ev.length > 4 ? ' long' : ''}">${one}</span>`;
   }
 
   /* ---------- Carte à partager ---------- */
