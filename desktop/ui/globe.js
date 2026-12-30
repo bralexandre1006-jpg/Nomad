@@ -59,7 +59,7 @@ export function createEarth(canvas) {
       const mid = [Math.max(0, Math.min(W, X)), Math.max(0, Math.min(H, Y))], vc = [c.lon, c.lat], far = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(p => Math.hypot(p[0] - X, p[1] - Y))), va = Math.asin(Math.min(1, far / R)) + .03, seen = o => { const a = o.r + va; return a >= Math.PI || o.v[0] * m[5] + o.v[1] * m[6] + o.v[2] * m[7] > Math.cos(a); }; aim(c);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = api.alpha;
       const disc = (f, r = R) => { ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fillStyle = f; ctx.fill(); }, rad = (x, y, r0, r1, ...st) => { const g = ctx.createRadialGradient(x, y, r0, X, Y, r1); st.forEach(([o, q]) => g.addColorStop(o, q)); return g; };
-      disc(rad(X, Y, R * .95, R * 1.25, [0, 'rgba(255,255,255,.10)'], [1, 'rgba(255,255,255,0)']), R * 1.25);
+      halo();
       disc(rad(X - R * .35, Y - R * .4, R * .1, R, [0, COL.sea2], [1, COL.sea]));
       ctx.beginPath(); path(grat); ctx.strokeStyle = COL.grat; ctx.lineWidth = .8; ctx.stroke();
       const rv = api.reveal; put(G.all, seen); ctx.fillStyle = rv < 1 ? d3.interpolateRgb(COL.light, COL.land)(Math.min(1, rv * 1.2)) : COL.land; ctx.fill();
@@ -73,10 +73,20 @@ export function createEarth(canvas) {
       put(G.lines, seen); ctx.strokeStyle = COL.line; ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke();
       if (dim > .01 && sel) { disc(`rgba(0,0,0,${.6 * dim})`); ctx.globalAlpha = dim * api.alpha; put(parts(sel), seen); ctx.fillStyle = want.has(sel) ? COL.acc : wish.includes(sel) ? COL.wish : '#5D5D5D'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.stroke(); const sg = geo.get(sel); if (sg && sg.ang * R < 12) { const p = proj(sg.ctr); if (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 16, 0, 7); ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff'; ctx.stroke(); } } ctx.globalAlpha = api.alpha; }
       (api.pins || []).forEach(q => { if (d3.geoDistance(q.p, vc) > 1.5) return; const p = proj(q.p), a = dim; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(p[0], p[1], 5.5, 0, 7); ctx.fillStyle = api.pin || '#FFC93C'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.font = '600 16px Outfit'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.strokeText(q.n, p[0] + 14, p[1]); ctx.fillStyle = '#fff'; ctx.fillText(q.n, p[0] + 14, p[1]); ctx.globalAlpha = api.alpha; });
-      disc(rad(X - R * .3, Y - R * .35, R * .15, R, [0, 'rgba(255,255,255,.07)'], [.65, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.38)'])); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.stroke();
+      disc(rad(X - R * .3, Y - R * .35, R * .15, R, [0, 'rgba(255,255,255,.07)'], [.65, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.38)'])); rim();
       if (flight) fly(dt);
     }
   };
+  /* lumière : elle vient d'en haut à gauche et s'éteint sans bord visible ; le léger bruit évite les paliers dans le noir */
+  const soft = (x, y, r0, r1, a, pow) => { const g = ctx.createRadialGradient(x, y, r0, x, y, r1); for (let i = 0; i <= 24; i++) { const t = i / 24; g.addColorStop(t, `rgba(226,232,240,${(a * Math.pow(1 - t, pow)).toFixed(5)})`); } return g; };
+  /* halo peint une fois puis étiré : le redessiner à chaque image coûterait cher */
+  const glow = (() => { const n = 900, c = document.createElement('canvas'), x = c.getContext('2d'), r = n / 4.8, m = n / 2; c.width = c.height = n; const put = f => { x.fillStyle = f; x.fillRect(0, 0, n, n); }; put(soft(m - r * .1, m - r * .12, r * .86, r * 2.25, .2, 3.4)); put(soft(m - r * .52, m - r * .6, 0, r * 1.6, .13, 2.2)); const d = x.getImageData(0, 0, n, n), a = d.data; for (let i = 3; i < a.length; i += 4) if (a[i]) a[i] = Math.max(0, a[i] + (Math.random() - .5) * 2.4); x.putImageData(d, 0, 0); return c; })();
+  function halo() { ctx.drawImage(glow, X - R * 2.4, Y - R * 2.4, R * 4.8, R * 4.8); }
+  function rim() {
+    ctx.save(); ctx.beginPath(); ctx.arc(X, Y, R, 0, 7); ctx.clip();
+    const g = ctx.createRadialGradient(X + R * .16, Y + R * .19, R * .9, X + R * .16, Y + R * .19, R * 1.25); for (let i = 0; i <= 16; i++) { const t = i / 16; g.addColorStop(t, `rgba(232,238,246,${(.2 * Math.pow(t, 2.4)).toFixed(5)})`); } ctx.fillStyle = g; ctx.fillRect(X - R, Y - R, R * 2, R * 2); ctx.restore();
+    const e = ctx.createLinearGradient(X - R * .72, Y - R * .72, X + R * .6, Y + R * .6); [[0, .62], [.3, .26], [.62, .06], [1, 0]].forEach(([o, a]) => e.addColorStop(o, `rgba(240,244,250,${a})`)); ctx.beginPath(); ctx.arc(X, Y, R - .4, 0, 7); ctx.lineWidth = 1.3; ctx.strokeStyle = e; ctx.stroke();
+  }
   const PL = [[0, 1], [.11, .8], [.13, .32], [.92, -.12], [.92, -.34], [.13, -.12], [.1, -.62], [.34, -.82], [.34, -.96], [0, -.86], [-.34, -.96], [-.34, -.82], [-.1, -.62], [-.13, -.12], [-.92, -.34], [-.92, -.12], [-.13, .32], [-.11, .8]];
   function fly(dt) {
     const f = flight, N = 120, at = t => up(f.f(t), f.h * Math.sin(Math.PI * t)); f.t = (f.t + dt / 6500) % 1.3; const t = Math.min(1, f.t), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;

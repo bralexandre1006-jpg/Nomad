@@ -2959,7 +2959,7 @@
     $('#drive-mobile').checked = !!d.mobile;
     $('#drive-pc-row').hidden = !d.on;
     $('#drive-pc').checked = d.pc !== false;
-    $('#drive-pc-sub').textContent = d.pc === false ? 'Désactivé' : pcSync.error || (d.pcLast ? `À jour ${ago(d.pcLast)}` : 'Connecte le même compte Google dans Nomad PC');
+    $('#drive-pc-sub').textContent = d.pc === false ? 'Désactivé' : pcSync.error || pcSync.note || (d.pcLast ? `À jour ${ago(d.pcLast)}` : 'Connecte le même compte Google dans Nomad PC');
   }
   async function backupPayload() {
     const photos = [];
@@ -3060,7 +3060,7 @@
   };
   $('#drive-backup').onclick = () => driveBackup(false);
   $('#drive-auto').addEventListener('change', e => { state.drive.auto = e.target.checked; save(); renderDrive(); });
-  $('#drive-mobile').addEventListener('change', e => { state.drive.mobile = e.target.checked; save(); });
+  $('#drive-mobile').addEventListener('change', e => { state.drive.mobile = e.target.checked; save(); pcSync.plan(300); });
   $('#drive-restore').onclick = async () => {
     if (!driveOK()) return toast('Disponible dans l\'app Android');
     if (!await ask('Restaurer la sauvegarde Google Drive ? Elle s\'ajoute à ce qui est déjà sur ce téléphone.', 'Restaurer')) return;
@@ -3093,8 +3093,8 @@
   };
   /* synchro avec le PC, par le même dossier Drive */
   const pcSync = (() => {
-    const K = 'nomad.sync', o = { error: '' };
-    let run = null, again = false, wait = 0, tries = 0, timer = 0, mute = false;
+    const K = 'nomad.sync', o = { error: '', note: '' };
+    let more = false, run = null, again = false, wait = 0, tries = 0, timer = 0, mute = false;
     const ok = () => driveOK() && state.drive.on && state.drive.pc !== false;
     const ad = {
       state, known,
@@ -3103,6 +3103,7 @@
       save: () => { mute = true; try { save(); } finally { mute = false; } },
       busy: () => !!driveJob || /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox' || trips.busy(),
       mobile: () => !!state.drive.mobile,
+      progress: (dir, n, all) => { o.note = `${dir === 'up' ? 'Envoi' : 'Réception'} des photos : ${n} sur ${all}`; if (current === 'settings') $('#drive-pc-sub').textContent = o.note; },
       drive: {
         list: interactive => DB.syncList({ interactive }),
         read: async id => (await DB.syncRead({ id })).data,
@@ -3110,7 +3111,7 @@
       },
       photos: {
         all: async () => (await PhotoDB.all()).filter(p => p.file),
-        put: p => PhotoDB.add(p),
+        put: async v => PhotoDB.add({ ...(await PhotoDB.get(v.id)), ...v }),
         del: async id => { const p = await PhotoDB.get(id); if (p) await deletePhoto(p); },
         send: async (p, names) => { for (const name of names) await DB.syncPut({ name }); },
         fetch: async (p, id) => {
@@ -3133,12 +3134,12 @@
       if (!ok() || document.hidden) return;
       if (run) { again = true; return run; }
       clearTimeout(timer);
-      run = NomadSync.run(ad, { interactive }).then(r => { o.error = ''; if (r.later) again = true; else { state.drive.pcLast = Date.now(); wait = r.wait; tries = r.got || !wait ? 0 : tries + 1; } }, e => {
+      run = NomadSync.run(ad, { interactive }).then(r => { o.error = ''; if (r.later) again = true; else { state.drive.pcLast = Date.now(); more = r.more; o.note = r.hold ? `${r.hold} photo${r.hold > 1 ? 's attendent' : ' attend'} le Wi-Fi` : r.more ? o.note : ''; wait = r.wait; tries = r.got || !wait ? 0 : tries + 1; } }, e => {
         const m = String(e && e.message || e);
         o.error = /NEED_SIGNIN/.test(m) ? 'Reconnecte-toi à Google : touche « Sauvegarder maintenant »' : /BUSY/.test(m) ? '' : 'En attente de connexion';
       });
       await run; run = null; ad.save(); renderDrive();
-      o.plan(again ? 4000 : wait && tries < 12 ? 6000 : 30000); again = false;
+      o.plan(more ? 300 : again ? 4000 : wait && tries < 12 ? 6000 : 30000); again = false;
     };
     o.plan = ms => { clearTimeout(timer); timer = setTimeout(o.now, ms); };
     onSave = () => { if (!mute && ok()) run ? (again = true) : o.plan(2500); };

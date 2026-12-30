@@ -292,13 +292,13 @@ public class DriveBackupPlugin extends Plugin {
     @PluginMethod
     public void syncPut(PluginCall call) {
         sync(call, () -> {
-            if (!busy.compareAndSet(false, true)) throw new Exception("BUSY");
-            try {
-                cancelled = false;
+            if (busy.get()) throw new Exception("BUSY");
+            cancelled = false;
+            {
                 String name = photoName(call.getString("name"));
                 File f = new File(new File(getContext().getFilesDir(), "photos"), name);
                 if (f.exists()) upload(f, name, mimeOf(name));
-            } finally { busy.set(false); }
+            }
             call.resolve();
         });
     }

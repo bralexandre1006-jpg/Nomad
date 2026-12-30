@@ -62,7 +62,7 @@ export const toURL = blob => new Promise((ok, no) => { const r = new FileReader(
 export async function exportFile() {
   const head = JSON.stringify({ app: 'nomad', format: 1, exportedAt: new Date().toISOString(), settings: { color: state.color, theme: state.theme, autoRotate: state.autoRotate }, home: state.home, visited: state.visited, years: state.years, cities: state.cities, wish: state.wish, trips: state.trips });
   const parts = [head.slice(0, -1) + ',"photos":[']; let n = 0;
-  for (const id of await photos.keys()) { const p = await photos.get(id); if (p && p.type !== 'video') parts.push((n++ ? ',' : '') + JSON.stringify({ id: p.id, country: p.country, date: p.date, image: await toURL(p.blob) })); }
+  for (const id of await photos.keys()) { const p = await photos.get(id); if (p && p.blob && p.type !== 'video') parts.push((n++ ? ',' : '') + JSON.stringify({ id: p.id, country: p.country, date: p.date, image: await toURL(p.blob) })); }
   parts.push(']}');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' })); a.download = `nomad-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }

@@ -23,11 +23,12 @@ let counts = {}, view = '', sel = null, auto = true, fly = null;
 /* ---------- caméra ---------- */
 function flyTo(o, ms = 1700, e = 'io') {
   const a = { ...cam }, dl = o.lon == null ? 0 : ((o.lon - a.lon + 540) % 360 + 360) % 360 - 180;
-  if (fly) fly.ms = -1;
+  if (fly) fly.ms = -1; if (o.ox != null) aim.ox = o.ox; if (o.oy != null) aim.oy = o.oy;
   const far = o.lon == null ? 0 : d3.geoDistance([a.lon, a.lat], [o.lon, o.lat ?? a.lat]);
   fly = tween(ms, k => { cam.lon = a.lon + dl * k; ['lat', 'dist', 'ox', 'oy'].forEach(p => { if (o[p] != null) cam[p] = a[p] + (o[p] - a[p]) * k; }); cam.dist += Math.sin(Math.PI * k) * Math.min(1.1, far * .55) * (o.hop ?? 1); }, e, () => (fly = null));
 }
 const halt = () => { if (fly) { fly.ms = -1; fly = null; } };
+const aim = { ox: 0, oy: -.03 };
 const wide = () => (innerWidth / innerHeight) / (16 / 9);
 const STAGE = { globe: { dist: 4.6, ox: 0, oy: -.03, lat: 24 }, pass: { dist: 3.5, ox: -.3, oy: .02, lat: 18 }, cards: { dist: 2.35, ox: 0, oy: .93, lat: 30 }, me: { dist: 3.9, ox: -.24, oy: .02, lat: 14 } };
 const homeLon = () => (GEO.has(state.home) ? GEO.get(state.home).ctr[0] : 10);
@@ -57,26 +58,36 @@ function show(v) {
 /* ---------- page Globe ---------- */
 const contCount = l => new Set(l.map(c => byCode.get(c).k)).size, s = (n, one, many) => (n > 1 ? many || one + 's' : one);
 function hud(l = list(), anim) {
-  anim ? roll($('#cn'), l.length) : ($('#cn').textContent = l.length); const k = contCount(l);
+  l = l.filter(c => byCode.has(c));   anim ? roll($('#cn'), l.length) : ($('#cn').textContent = l.length); const k = contCount(l);
   $('#cl').textContent = l.length > 1 ? 'pays visités' : 'pays visité'; $('#cs').textContent = l.length ? `${Math.max(1, Math.round(l.length / C.length * 100))} % du monde, ${k} ${s(k, 'continent')}` : 'Clique sur un pays pour commencer';
 }
 let line = [];
+const sum = l => { const n = l.filter(c => byCode.has(c)).length, i = l.length - n; return [n && `${n} pays`, i && `${i} ${s(i, 'île')}`].filter(Boolean).join(', '); };
 function years() {
-  const g = d3.groups(list().sort((a, b) => state.visited[a] - state.visited[b]), yr).sort((a, b) => (a[0] || 9e9) - (b[0] || 9e9)), max = Math.max(1, Math.floor((1380 / Math.max(1, g.length) - 40) / 18) + 1);
-  line = g; $('#years').innerHTML = !g.length ? '' : `<button id="play" aria-label="Rejouer mes voyages"><svg viewBox="0 0 24 24"><path d="M7 4.500v15l13-7.500z"/></svg></button><div class="yl"><i></i>${g.map(([y, l], i) => { const n = l.length > max ? Math.max(1, max - 1) : l.length; return `<button class="y lit" data-g="${i}"><div>${l.slice(0, n).map(c => `<img src="${flag(c)}" alt="">`).join('')}${l.length > n ? `<b>+${l.length - n}</b>` : ''}</div><em>${y || 'Sans date'}</em></button>`; }).join('')}</div>`;
+  const g = d3.groups([...list(), ...subsOn.map(x => x.c).filter(has)].sort((a, b) => state.visited[a] - state.visited[b]), yr).sort((a, b) => (a[0] || 9e9) - (b[0] || 9e9)); line = g; if (!g.length) return ($('#years').innerHTML = '');
+  /* les années de voyage prennent la place, les années vides se resserrent en petits traits */
+  const at = new Map(g.map(x => [x[0] ? +x[0] : 'z', x])), dated = g.filter(x => x[0]).map(x => +x[0]), slots = [], room = k => 1 + .42 * (Math.min(5, k) - 1);
+  if (dated.length) for (let y = dated[0]; y <= Math.max(dated[dated.length - 1], new Date().getFullYear()); y++) slots.push(at.has(y) ? [y, at.get(y), room(at.get(y)[1].length)] : [y, null, .13]);
+  if (at.has('z')) slots.push([0, at.get('z'), room(at.get('z')[1].length)]);
+  const all = slots.reduce((a, x) => a + x[2], 0), W = 1440, unit = Math.min(210, W / all), w = Math.min(46, unit * .8), span = all * unit; let x = 0;
+  const html = slots.map(([y, q, k]) => {
+    const c = x + k * unit / 2, wd = k * unit; x += wd; if (!q) return `<s style="left:${c / W * 100}%"></s>`;
+    const l = q[1], n = Math.min(5, l.length), st = n > 1 ? Math.min(w * .72, (wd - w - 10) / (n - 1)) : 0, L = c / W * 100, i = g.indexOf(q);
+    return `<div class="y lit${L > 84 ? ' r' : L < 12 ? ' l' : ''}" style="left:${L}%"><button class="st" data-g="${i}" style="width:${w + st * (n - 1)}px" aria-label="${y || 'Sans date'}, ${sum(l)}">${l.slice(0, n).map((c, q) => `<img src="${flag(c)}" alt="" style="left:${q * st}px;--q:${q};z-index:${9 - q}">`).join('')}</button><em>${y || 'Sans date'}</em><div class="pop"><h4>${y || 'Sans date'}<small>${sum(l)}</small></h4><div>${l.map(c => `<button data-c="${c}"><img src="${flag(c)}" alt="">${esc(info(c).name)}</button>`).join('')}</div></div></div>`;
+  }).join('');
+  $('#years').innerHTML = `<button id="play" aria-label="Rejouer mes voyages"><svg viewBox="0 0 24 24"><path d="M7 4.500v15l13-7.500z"/></svg></button><div class="yl" style="--w:${w.toFixed(1)}px"><u style="width:${span / W * 100}%"></u>${html}<i></i></div>`;
 }
-let yi = {};
-$('#years').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'play') return replay(); const l = line[+b.dataset.g][1]; yi[b.dataset.g] = ((yi[b.dataset.g] ?? -1) + 1) % l.length; select(l[yi[b.dataset.g]]); };
+$('#years').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'play') return replay(); select(b.dataset.c || line[+b.dataset.g][1][0]); };
 function stopReplay() {
   if (!jobs.some(j => j[2])) return;
   for (let i = jobs.length; i--;) if (jobs[i][2]) jobs.splice(i, 1);
-  sync(); auto = true;
+  $('#years').classList.remove('run'); sync(); auto = true;
 }
 function replay() {
-  stopReplay(); closePanel(true); const got = [], n = line.length, step = Math.max(300, Math.min(620, 11000 / n)), bar = k => $('.yl > i').style.setProperty('--p', k);
-  E.visited([]); hud([]); $$('.y').forEach(y => y.classList.remove('lit')); bar(0); auto = false;
-  line.forEach(([, l], i) => after(500 + i * step, () => { got.push(...l); E.visited(got); hud(got); $$('.y')[i].classList.add('lit'); bar((i + .5) / n); const g = GEO.get(l[0]); flyTo({ ...STAGE.globe, lon: g.ctr[0], lat: g.ctr[1] * .7, hop: 0 }, step * 1.45); }, 1));
-  after(700 + n * step, () => { sync(); auto = true; flyTo({ ...STAGE.globe }, 1600); }, 1);
+  stopReplay(); closePanel(true); const got = [], n = line.length, step = Math.max(300, Math.min(620, 11000 / n)), bar = k => { const y = $$('.y')[k]; $('.yl > i').style.setProperty('--p', y ? y.style.left : '0%'); $$('.y').forEach(q => q.classList.toggle('now', q === y)); };
+  E.visited([]); hud([]); $$('.y').forEach(y => y.classList.remove('lit')); bar(-1); auto = false; $('#years').classList.add('run');
+  line.forEach(([, l], i) => after(500 + i * step, () => { got.push(...l); E.visited(got); hud(got); $$('.y')[i].classList.add('lit'); bar(i); const g = GEO.get(l[0]); flyTo({ ...STAGE.globe, lon: g.ctr[0], lat: g.ctr[1] * .7, hop: 0 }, step * 1.45); }, 1));
+  after(700 + n * step, () => { $('#years').classList.remove('run'); sync(); auto = true; flyTo({ ...STAGE.globe }, 1600); }, 1);
 }
 
 /* ---------- fiche d'un pays ---------- */
@@ -98,10 +109,10 @@ function select(c, move = true) {
       ${isl.length ? `<h3 class="a" style="--n:5">Îles et territoires</h3><div class="isl a" style="--n:5">${isl.map(x => `<button data-go="${x.c}"><img src="${flag(x.c)}" alt="">${esc(x.name)}${has(x.c) ? CHECK : ''}</button>`).join('')}</div>` : ''}</div>
     <div class="pact">${on ? `<button class="btn go" data-off>${CHECK}Visité</button><button class="btn" data-city>Ajouter une ville</button>` : `<button class="btn go" data-on>Marquer visité</button><button class="btn" data-wish>${state.wish[c] ? 'Retirer l\'envie' : 'J\'ai envie'}</button>`}</div>`;
   P.classList.add('on'); document.body.classList.add('open'); pins(c); E.select(c); if (on && np) thumbs(c);
-  if (move) { const a = Math.max(.012, Math.min(1, g.ang)); flyTo({ lon: g.ctr[0], lat: Math.max(-68, Math.min(68, g.ctr[1])), dist: a < .06 ? 1.05 + a * 3.5 : 1.16 + a * 2.1, ox: -.11 / wide(), oy: 0 }, 2000); }
+  if (move) { const a = Math.max(.012, Math.min(1, g.ang)); flyTo({ lon: g.ctr[0], lat: Math.max(-68, Math.min(68, g.ctr[1])), dist: a < .06 ? 1.05 + a * 3.5 : 1.16 + a * 2.1, ox: 0, oy: 0 }, 2000); }
 }
 let urls = [];
-async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.type === 'video' ? p.thumb || new Blob() : p.blob)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"${l[i].type === 'video' ? ' class="vid"' : ''}><img src="${u}" alt=""></button>`).join(''); shots = l; }
+async function thumbs(c) { const l = await photos.of(c); if (sel !== c) return; urls.forEach(u => URL.revokeObjectURL(u)); urls = l.map(p => URL.createObjectURL(p.type === 'video' ? p.thumb || new Blob() : p.blob || p.thumb)); $('.ph').innerHTML = urls.map((u, i) => `<button data-see="${i}"${l[i].type === 'video' ? ' class="vid"' : ''}><img src="${u}" alt=""></button>`).join(''); shots = l; }
 let shots = [];
 $('#panel').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, c = sel;
@@ -136,9 +147,9 @@ let si = 0, vurl = '';
 new MutationObserver(() => { const v = $('#see video'); if (v && !$('#see').classList.contains('on')) v.pause(); }).observe($('#see'), { attributes: true, attributeFilter: ['class'] });
 function seePhoto(i) {
   si = (i + shots.length) % shots.length; const p = shots[si], S = $('#see');
-  if (vurl) URL.revokeObjectURL(vurl); vurl = p.type === 'video' ? URL.createObjectURL(p.blob) : '';
+  if (vurl) URL.revokeObjectURL(vurl); vurl = p.type === 'video' && p.blob ? URL.createObjectURL(p.blob) : '';
   S.innerHTML = `${vurl ? `<video src="${vurl}" controls autoplay></video>` : `<img src="${urls[si]}" alt="">`}${shots.length > 1 ? `<button class="arr l" data-m="-1">${LEFT}</button><button class="arr r" data-m="1">${RIGHT}</button>` : ''}<div class="acts"><button class="btn no" data-del>Supprimer</button><button class="btn" data-x>Fermer</button></div>`; S.classList.add('on');
-  S.onclick = async e => { const b = e.target.closest('button'); if (!b) { if (e.target === S) S.classList.remove('on'); return; } if (b.dataset.m) return seePhoto(si + +b.dataset.m); S.classList.remove('on'); if ('del' in b.dataset) { await photos.del(p.id); counts = await photos.counts(); if (sel) select(sel, false); toast('Photo supprimée', 'Annuler', async () => { await photos.put(p); counts = await photos.counts(); if (sel) select(sel, false); }); } };
+  S.onclick = async e => { const b = e.target.closest('button'); if (!b) { if (e.target === S) S.classList.remove('on'); return; } if (b.dataset.m) return seePhoto(si + +b.dataset.m); S.classList.remove('on'); if ('del' in b.dataset) { await photos.del(p.id); if (p.part) L.drop(p.id); counts = await photos.counts(); if (sel) select(sel, false); toast('Photo supprimée', 'Annuler', async () => { await photos.put(p); counts = await photos.counts(); if (sel) select(sel, false); }); } };
 }
 
 /* ---------- recherche et choix ---------- */
@@ -288,11 +299,11 @@ function layout() {
 }
 
 /* ---------- profil ---------- */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const L = link({ state, known: c => !!info(c), photos, count: async () => { counts = await photos.counts(); }, busy: () => !!$('.ov.on') || (/INPUT/.test(document.activeElement.tagName) && !!document.activeElement.value), changed: refresh, status: () => { const e = $('#lk'); if (e) e.innerHTML = linkRow(); } });
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : `à ${new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`; };
 function linkRow() {
-  const w = L.wait ? `, ${L.wait} ${s(L.wait, 'photo')} en attente` : '', t = !L.on ? L.error || 'Tes voyages se mettent à jour tout seuls des deux côtés' : L.error || (L.run && !L.last ? 'Première synchronisation…' : L.last ? `À jour ${ago(L.last)}${w}` : 'Connecté');
+  const w = L.wait ? `, ${L.wait} ${s(L.wait, 'photo')} pas encore ${s(L.wait, 'envoyée')} par le téléphone` : '', t = !L.on ? L.error || 'Tes voyages se mettent à jour tout seuls des deux côtés' : L.error || L.note || (L.run && !L.last ? 'Première synchronisation…' : L.last ? `À jour ${ago(L.last)}${w}` : 'Connecté');
   return L.on ? `<div class="mrow"><i class="dot${L.error ? ' no' : L.run ? ' go' : ''}"></i><span>Relié à mon téléphone<small>${esc(t)}</small></span><button class="btn" data-a="unlink">Déconnecter</button></div>` : `<button class="mrow" data-a="link"><span>Relier à mon téléphone<small>${esc(t)}</small></span>${RIGHT}</button>`;
 }
 async function connect() {
@@ -385,6 +396,8 @@ function frame(dt) {
   T += dt;
   for (let i = jobs.length; i--;) if (jobs[i] && jobs[i][0] <= T) jobs.splice(i, 1)[0][1]();
   for (const w of [...tweens]) { const out = () => tweens.splice(tweens.indexOf(w), 1); if (w.ms < 0) { out(); continue; } const k = Math.min(1, (T - w.t0) / w.ms); w.fn(w.e(k)); if (k >= 1) { out(); w.end && w.end(); } }
+  /* si un geste coupe le mouvement, le globe rejoint quand même sa place */
+  if (!fly) { const q = 1 - Math.exp(-dt / 260); ['ox', 'oy'].forEach(p => { const d = aim[p] - cam[p]; if (d) cam[p] = Math.abs(d) < .0004 ? aim[p] : cam[p] + d * q; }); }
   if (auto && state.autoRotate && !fly) cam.lon -= dt * .0022;
   if (view === 'cards' && dl.length) { pos += (goal - pos) * (1 - Math.exp(-dt / 130)); if (Math.abs(goal - pos) < .0005) pos = goal; const f = flipped >= 0 ? 1 : 0; flipv += (f - flipv) * (1 - Math.exp(-dt / 120)); if (Math.abs(f - flipv) < .0005) flipv = f; layout(); }
   E.render(T, dt);
