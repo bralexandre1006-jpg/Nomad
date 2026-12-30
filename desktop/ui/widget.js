@@ -1,7 +1,7 @@
 import { createEarth } from './globe.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], E = createEarth($('#g'), true), cam = E.cam, C = new Map([...window.NOMAD_COUNTRIES, ...window.NOMAD_SUBS].map(c => [c.c, c])), main = new Set(window.NOMAD_COUNTRIES.map(c => c.c));
 let S = {}, set = {}, box = 0, at = null, drag = null, vel = 0, inside = null, moved = false, sized = false, free = 0;
-const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
 
 /* mêmes données que la fenêtre principale, relues à chaque enregistrement */
 function data(first) {
@@ -23,11 +23,7 @@ function options(o) { set = o || set; document.body.classList.toggle('lock', !!s
 const menu = (x, y) => { const m = $('#menu'); if (x == null) return m.classList.remove('on'); m.style.translate = `${Math.max(4, Math.min(x, innerWidth - m.offsetWidth - 4))}px ${Math.max(4, Math.min(y, innerHeight - m.offsetHeight - 4))}px`; m.classList.add('on'); };
 const ball = (x, y) => Math.hypot(x - innerWidth / 2, y - box / 2) < box * .43 + 3, hit = (x, y) => { const q = document.elementFromPoint(x, y); return ball(x, y) || !!(q && q.closest('.rb, #menu')); };
 const touch = on => { if (on === inside) return; inside = on; document.body.classList.toggle('hot', on || $('#menu').classList.contains('on')); pc.widget('mouse', on ? 'in' : 'out'); if (!on) { at = null; tip(); } };
-function tip() {
-  const T = $('#tip'), c = at && !drag && !$('#menu').classList.contains('on') && ball(...at) ? E.pick(at[0] - (innerWidth - box) / 2, at[1]) : null, o = c && C.get(c); E.hover(o ? c : null); T.classList.toggle('on', !!o); if (!o) return;
-  if (T.dataset.c !== c) { T.dataset.c = c; const no = (S.wish || {})[c] ? 'dans tes envies' : (S.visited || {})[c] ? '' : 'pas encore visité'; T.innerHTML = `<img src="/flags/${(main.has(c) ? c : o.f || c).toLowerCase()}.svg" alt="">${esc(o.name)}${no ? `<small>${no}</small>` : ''}`; }
-  T.style.transform = `translate(${Math.max(4, Math.min(at[0] + 18, innerWidth - T.offsetWidth - 4))}px,${Math.min(at[1] + 16, innerHeight - 44)}px)`;
-}
+function tip() { const c = at && !drag && !$('#menu').classList.contains('on') && ball(...at) ? E.pick(at[0] - (innerWidth - box) / 2, at[1]) : null; E.hover(c && C.has(c) ? c : null); }
 
 /* la Terre se tourne à la souris, les boutons du bord le déplacent, le coin ou la molette change sa taille */
 addEventListener('mousemove', e => {
